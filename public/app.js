@@ -6066,7 +6066,7 @@ const App = (() => {
             <span class="cfg-pill-label">Hiển thị giá:</span>
             <button type="button" class="btn btn-sm ${rendered.mode === 'itemized' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('itemized')">Chi tiết</button>
             <button type="button" class="btn btn-sm ${rendered.mode === 'per_section' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('per_section')">1 giá từng hệ</button>
-            <button type="button" class="btn btn-sm ${rendered.mode === 'single_total' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('single_total')">1 giá tổng</button>
+            <!-- <button type="button" class="btn btn-sm ${rendered.mode === 'single_total' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('single_total')">1 giá tổng</button> -->
             <button type="button" class="btn btn-sm ${rendered.mode === 'custom_groups' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('custom_groups')">Gộp nhóm</button>
           </div>
           <div class="cfg-pill-group">
