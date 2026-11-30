@@ -5148,7 +5148,7 @@ const App = (() => {
               qty: 1,
               unitPrice: blkTotal,
               totalPrice: blkTotal,
-              remark: `${blkItems.length} hạng mục`,
+              // remark: `${blkItems.length} hạng mục`,
               hidePrices: false,
               rowClass: 'bundle-section-row'
             });
@@ -5192,7 +5192,7 @@ const App = (() => {
           qty: 1,
           unitPrice: sec.subtotal,
           totalPrice: sec.subtotal,
-          remark: `${activeReal.length} hạng mục`,
+          // remark: `${activeReal.length} hạng mục`,
           hidePrices: false,
           rowClass: 'bundle-section-row'
         });
