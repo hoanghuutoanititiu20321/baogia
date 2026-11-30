@@ -1533,6 +1533,113 @@ const App = (() => {
     return Boolean(it && it.item_type === 'system_header');
   }
 
+  function isPricedSystemHeader(it) {
+    return Boolean(it && !isSystemHeaderItem(it) && isSystemHeaderSttPattern(it.stt));
+  }
+
+  function isAnySystemHeader(it) {
+    return isSystemHeaderItem(it) || isPricedSystemHeader(it);
+  }
+
+  function hasItemPricing(it) {
+    if (!it) return false;
+    return Number(it.total_price || 0) > 0 || Number(it.unit_price || 0) > 0 || Number(it.base_price || 0) > 0;
+  }
+
+  function indexToAlpha(idx) {
+    let n = Math.max(0, Math.floor(Number(idx) || 0));
+    let res = '';
+    while (true) {
+      res = String.fromCharCode(65 + (n % 26)) + res;
+      n = Math.floor(n / 26) - 1;
+      if (n < 0) break;
+    }
+    return res;
+  }
+
+  function alphaToIndex(str) {
+    const s = String(str || '').trim().toUpperCase();
+    if (!/^[A-Z]+$/.test(s)) return -1;
+    let res = 0;
+    for (let i = 0; i < s.length; i++) {
+      res = res * 26 + (s.charCodeAt(i) - 64);
+    }
+    return res - 1;
+  }
+
+  function extractExplicitSectionLetter(sec) {
+    if (!sec) return '';
+    const candidates = [sec.title, sec.code];
+    for (const raw of candidates) {
+      const s = String(raw || '').trim();
+      if (!s) continue;
+      // Ưu tiên dạng "A.", "A./", "B.", "C./", "D. ..."
+      const m1 = s.match(/^([A-Za-z])\s*[\.\/]/);
+      if (m1) return m1[1].toUpperCase();
+      // Dạng "C - Khu vực C", "D: ..."
+      const m2 = s.match(/^([A-Za-z])\s+[-–:]/);
+      if (m2) return m2[1].toUpperCase();
+      // Dạng cũ "A1./ Khu vực 1" -> lấy chữ cái gốc A
+      const m3 = s.match(/^([A-Za-z])\d+\s*[\.\/]/);
+      if (m3) return m3[1].toUpperCase();
+      // Chỉ có đúng 1 chữ cái "A", "B", "C"
+      if (/^[A-Za-z]$/.test(s)) return s.toUpperCase();
+    }
+    const subLbl = String(sec.subtotalLabel || '').trim();
+    const mSub = subLbl.match(/TOTAL\s*\(\s*([A-Za-z])\s*\)/i);
+    if (mSub) return mSub[1].toUpperCase();
+    return '';
+  }
+
+  function getSectionLetterPrefix(sec, fallbackIdx = 0) {
+    const explicit = extractExplicitSectionLetter(sec);
+    if (explicit) return explicit;
+    return indexToAlpha(Math.max(0, Number(fallbackIdx || 0)));
+  }
+
+  function getNextSectionLetter(sections = []) {
+    const list = Array.isArray(sections) ? sections : [];
+    if (list.length === 0) return 'A';
+    let maxIdx = -1;
+    list.forEach((sec, idx) => {
+      const explicit = extractExplicitSectionLetter(sec);
+      const letterIdx = explicit ? alphaToIndex(explicit) : idx;
+      if (letterIdx > maxIdx) maxIdx = letterIdx;
+      if (idx > maxIdx) maxIdx = idx;
+    });
+    return indexToAlpha(maxIdx + 1);
+  }
+
+  function isSystemHeaderSttPattern(val) {
+    const s = String(val ?? '').trim();
+    return /^[A-Za-z]\.?\d+\.?$/.test(s);
+  }
+
+  function normalizeSystemHeaderStt(val) {
+    const s = String(val ?? '').trim();
+    if (!s) return '';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function getNextSystemHeaderCode(sec, secIdx = 0) {
+    const prefix = getSectionLetterPrefix(sec, secIdx);
+    const headers = (sec?.items || []).filter(x => isAnySystemHeader(x));
+    let maxNum = 0;
+    let prefersDot = false;
+    const prefixRe = new RegExp(`^${prefix}(\\.?)(\\d+)\\.?$`, 'i');
+    headers.forEach(h => {
+      const sttStr = String(h.stt || '').trim();
+      const m = sttStr.match(prefixRe);
+      if (m) {
+        if (m[1] === '.') prefersDot = true;
+        const n = parseInt(m[2], 10);
+        if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+      }
+    });
+    const nextNum = Math.max(headers.length, maxNum) + 1;
+    return prefersDot ? `${prefix}.${nextNum}` : `${prefix}${nextNum}`;
+  }
+
   function computeMgmtFeeAmounts(q, customPct) {
     if (!q) return { pct: 5, prodCostSum: 0, prodBaseSum: 0, cost: 0, base: 0, areaCount: 0 };
     const rawPct = customPct !== undefined
@@ -1602,13 +1709,13 @@ const App = (() => {
 
   function splitSectionIntoSubBlocks(items = []) {
     const blocks = [];
-    let current = { header: null, items: [] };
+    let current = { header: null, items: [], headerIsPriced: false };
     (items || []).forEach(it => {
-      if (isSystemHeaderItem(it)) {
+      if (isAnySystemHeader(it)) {
         if (current.header || current.items.length > 0) {
           blocks.push(current);
         }
-        current = { header: it, items: [] };
+        current = { header: it, items: [], headerIsPriced: isPricedSystemHeader(it) };
       } else {
         current.items.push(it);
       }
@@ -1619,8 +1726,26 @@ const App = (() => {
     return blocks;
   }
 
-  function renumberSectionItems(sec, forceResetCustom = false) {
+  function getBlockPricedItems(blk) {
+    if (!blk) return [];
+    const out = [];
+    if (blk.header && blk.headerIsPriced && blk.header.included !== false && hasItemPricing(blk.header)) {
+      out.push(blk.header);
+    }
+    (blk.items || []).forEach(x => {
+      if (x.included !== false) out.push(x);
+    });
+    return out;
+  }
+
+  function renumberSectionItems(sec, forceResetCustom = false, secIdx = null) {
     if (!sec || !Array.isArray(sec.items)) return;
+    let resolvedIdx = secIdx;
+    if (resolvedIdx === null || resolvedIdx === undefined) {
+      const idxInActive = (state.activeQuote?.sections || []).indexOf(sec);
+      resolvedIdx = idxInActive >= 0 ? idxInActive : 0;
+    }
+    const secLetter = getSectionLetterPrefix(sec, resolvedIdx);
     const blocks = splitSectionIntoSubBlocks(sec.items);
     let headerIdx = 0;
 
@@ -1630,7 +1755,7 @@ const App = (() => {
         if (blk.header.included === false) {
           // giữ nguyên ký hiệu hệ để khi bật lại không mất
         } else if (!String(blk.header.stt || '').trim()) {
-          blk.header.stt = `A${headerIdx}`;
+          blk.header.stt = `${secLetter}${headerIdx}`;
         }
       }
 
@@ -1662,12 +1787,12 @@ const App = (() => {
 
   function renumberAllSections(q, forceResetCustom = false) {
     if (!q || !Array.isArray(q.sections)) return;
-    q.sections.forEach(sec => renumberSectionItems(sec, forceResetCustom));
+    q.sections.forEach((sec, sIdx) => renumberSectionItems(sec, forceResetCustom, sIdx));
   }
 
   function healDuplicateOrBrokenSectionStts(q) {
     if (!q || !Array.isArray(q.sections)) return;
-    q.sections.forEach(sec => {
+    q.sections.forEach((sec, sIdx) => {
       const blocks = splitSectionIntoSubBlocks(sec.items || []);
       let needsRenumber = false;
       blocks.forEach(blk => {
@@ -1682,10 +1807,10 @@ const App = (() => {
       });
 
       if (needsRenumber) {
-        renumberSectionItems(sec, false);
+        renumberSectionItems(sec, false, sIdx);
       } else {
         (sec.items || []).forEach(it => {
-          if (!isSystemHeaderItem(it) && it.included === false) it.stt = '—';
+          if (!isAnySystemHeader(it) && it.included === false) it.stt = '—';
         });
       }
     });
@@ -1887,6 +2012,7 @@ const App = (() => {
       state.quickAddTargetSecIdx = Math.max(0, secList.length - 1);
     }
     const targetSecIdx = Math.max(0, Number(state.quickAddTargetSecIdx || 0));
+    const targetSecLetter = getSectionLetterPrefix(secList[targetSecIdx], targetSecIdx);
 
     const productLines = [...new Set(state.models.map(m => m.product_line))];
     if (!productLines.includes(state.quickTowerProdLine) && productLines.length > 0) {
@@ -2175,11 +2301,14 @@ const App = (() => {
             <strong style="color:var(--navy); white-space:nowrap;">Khu vực / Nhóm:</strong>
             <select id="quickAddTargetSectionSelect" style="flex:1; min-width:200px; font-weight:700; color:var(--navy);"
                     onchange="App.setQuickAddTargetSection(this.value)">
-              ${secList.map((sec, idx) => `
+              ${secList.map((sec, idx) => {
+                const optLetter = getSectionLetterPrefix(sec, idx);
+                return `
                 <option value="${idx}" ${idx === targetSecIdx ? 'selected' : ''}>
-                  [${idx + 1}] ${esc(sec.title || sec.code || `Nhóm ${idx + 1}`)} (${(sec.items || []).filter(x => x.included !== false && !isSystemHeaderItem(x)).length} mục)
+                  [${optLetter}] ${esc(sec.title || sec.code || `Khu vực ${optLetter}`)} (${(sec.items || []).filter(x => x.included !== false && !isSystemHeaderItem(x)).length} mục)
                 </option>
-              `).join('')}
+              `;
+              }).join('')}
             </select>
           </div>
           <div class="row" style="gap:6px;">
@@ -2262,7 +2391,7 @@ const App = (() => {
             </div>
             <div class="row" style="gap:6px;">
               <button type="button" class="btn btn-sm btn-primary" onclick="App.insertTowerIntoSection(${targetSecIdx})">
-                + Nạp Hệ tháp vào Khu vực [${targetSecIdx + 1}]
+                + Nạp Hệ tháp vào Khu vực [${targetSecLetter}]
               </button>
               <button type="button" class="btn btn-sm btn-navy" onclick="App.addNewAreaWithTower()">
                 + Tạo Khu vực mới kèm Hệ tháp này
@@ -2273,7 +2402,7 @@ const App = (() => {
 
         <div class="grid-2">
           <div style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border);">
-            <strong style="color:var(--navy); display:block; margin-bottom:6px;">Thêm Thiết bị đo & Option vào Khu vực [${targetSecIdx + 1}]</strong>
+            <strong style="color:var(--navy); display:block; margin-bottom:6px;">Thêm Thiết bị đo & Option vào Khu vực [${targetSecLetter}]</strong>
             <div class="quick-add-row">
               <select id="quickAddInstSelect" onchange="App.setQuickAddSelection('quickAddInstSelect', this.value)">
                 ${instrumentsAndOptions.map(eq => `
@@ -2284,13 +2413,13 @@ const App = (() => {
                 `).join('')}
               </select>
               <button class="btn btn-sm btn-primary" onclick="App.quickAddEquipment('quickAddInstSelect')">
-                + Thêm vào KV [${targetSecIdx + 1}]
+                + Thêm vào KV [${targetSecLetter}]
               </button>
             </div>
           </div>
 
           <div style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border);">
-            <strong style="color:var(--navy); display:block; margin-bottom:6px;">Thêm nhanh Quạt / Bơm lẻ & Dịch vụ vào Khu vực [${targetSecIdx + 1}]</strong>
+            <strong style="color:var(--navy); display:block; margin-bottom:6px;">Thêm nhanh Quạt / Bơm lẻ & Dịch vụ vào Khu vực [${targetSecLetter}]</strong>
             <div class="quick-add-row" style="margin-bottom:6px;">
               <select id="quickAddFanPumpSelect" onchange="App.setQuickAddSelection('quickAddFanPumpSelect', this.value)">
                 ${standaloneFansPumps.map(eq => `
@@ -2320,7 +2449,7 @@ const App = (() => {
           <h3 class="card-title">3. Chi Tiết Các Hạng Mục Báo Giá, Hiển Thị Giá & Điều Chỉnh Thương Lượng</h3>
           <div class="row">
             <button class="btn btn-sm btn-navy" onclick="App.addSection()">
-              + Thêm Nhóm / Khu Vực Mới (VD: A2 - Khu vực 2, B./Khác...)
+              + Thêm Nhóm / Khu Vực Mới (A., B., C., D....)
             </button>
           </div>
         </div>
@@ -2427,19 +2556,20 @@ const App = (() => {
 
         ${(q.sections || []).map((sec, sIdx) => {
         const isActiveTarget = sIdx === targetSecIdx;
+        const secLetter = getSectionLetterPrefix(sec, sIdx);
         const secInstInfo = getSectionDefaultInstInfo(sec);
         return `
           <div class="${isActiveTarget ? 'sec-card-active-target' : ''}" style="border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 16px; background: #fff;">
             <div class="row-between sec-header-bar">
               <div class="row sec-header-fields">
                 <label class="field sec-title-field">
-                  Tiêu đề Nhóm / Phân khu [${sIdx + 1}]
-                  <input type="text" value="${esc(sec.title)}" placeholder="VD: A1./ Khu vực 1 - Tháp FSD 0.5..."
+                  Tiêu đề Nhóm / Phân khu [${secLetter}]
+                  <input type="text" value="${esc(sec.title)}" placeholder="VD: ${secLetter}./ Khu vực ${secLetter} - Tháp FSD 0.5..."
                          oninput="App.updateSectionField(${sIdx}, 'title', this.value)">
                 </label>
                 <label class="field sec-sublabel-field">
                   Nhãn dòng Tổng nhóm
-                  <input type="text" value="${esc(sec.subtotalLabel || '')}" placeholder="VD: TOTAL (A1)"
+                  <input type="text" value="${esc(sec.subtotalLabel || '')}" placeholder="VD: TOTAL (${secLetter})"
                          oninput="App.updateSectionField(${sIdx}, 'subtotalLabel', this.value)">
                 </label>
                 <label class="sec-subcheck-label">
@@ -2449,7 +2579,7 @@ const App = (() => {
                 </label>
               </div>
               <div class="row" style="gap:6px;">
-                <!--
+                
                 <button type="button" class="btn btn-sm ${isActiveTarget ? 'btn-navy' : ''}"
                         onclick="App.setQuickAddTargetSection(${sIdx})"
                         title="Chọn nhóm này làm điểm đến cho bộ công cụ thêm nhanh thiết bị & nạp hệ tháp ở trên">
@@ -2457,10 +2587,10 @@ const App = (() => {
                 </button>
                 <button type="button" class="btn btn-sm" style="border-color:#93c5fd;color:#1d4ed8;background:#eff6ff;"
                         onclick="App.addSystemHeaderItem(${sIdx})"
-                        title="Thêm dòng tiêu đề phân tách từng hệ tháp riêng (VD: A1 - Hệ tháp 1, A2 - Hệ tháp 2) để thiết bị hiển thị đúng dưới từng hệ">
+                        title="Thêm dòng tiêu đề phân tách từng hệ tháp theo nhóm [${secLetter}] (VD: ${secLetter}1, ${secLetter}2 hoặc ${secLetter}.1, ${secLetter}.2)">
                   + Tiêu Đề Hệ
                 </button>
-                -->
+                
                 <button class="btn btn-sm btn-primary" onclick="App.addBlankItem(${sIdx})">
                   + Thêm Hạng Mục
                 </button>
@@ -2491,7 +2621,7 @@ const App = (() => {
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th style="width:98px" class="c" title="Bỏ tích để không báo giá; nhập STT tùy chỉnh (VD: A1., 1.1) hoặc dùng ▲▼ để đổi thứ tự dòng">STT 
+                    <th style="width:98px" class="c" title="Bỏ tích để không báo giá; nhập dạng ${secLetter}1 hoặc ${secLetter}.1 rồi Enter để chuyển thành Tiêu đề Hệ; hoặc dùng ▲▼ để đổi thứ tự dòng">STT 
                         <button type="button"
                           style="background: transparent; border: none; padding: 0; margin-left: 4px; cursor: pointer; font-size: inherit; color: inherit;"
                           onclick="App.resetSectionStt(${sIdx})"
@@ -2529,9 +2659,10 @@ const App = (() => {
                                    title="Hiển thị / ẩn dòng tiêu đề hệ này trên bản in"
                                    onchange="App.toggleItemIncluded(${sIdx}, ${iIdx}, this.checked)">
                             <input type="text" style="width:44px;text-align:center;padding:3px 4px;font-weight:800;color:#1d4ed8;border-color:#93c5fd;background:#fff;"
-                                   value="${esc(it.stt || '')}" placeholder="A1"
-                                   title="Ký hiệu hệ hiển thị ở cột STT trên bản in (VD: A1, A2, I, II)"
-                                   oninput="App.updateItemStt(${sIdx}, ${iIdx}, this.value)">
+                                   value="${esc(it.stt || '')}" placeholder="${secLetter}1"
+                                   title="Ký hiệu hệ hiển thị ở cột STT trên bản in (VD: ${secLetter}1, ${secLetter}.1, ${secLetter}2...)"
+                                   oninput="App.updateItemStt(${sIdx}, ${iIdx}, this.value)"
+                                   onchange="App.commitItemStt(${sIdx}, ${iIdx}, this.value, false)">
                             <div class="stt-move-stack">
                               <button type="button" class="stt-move-btn" ${isFirstRow ? 'disabled' : ''} onclick="App.moveItemInSection(${sIdx}, ${iIdx}, -1)" title="Di chuyển lên">▲</button>
                               <button type="button" class="stt-move-btn" ${isLastRow ? 'disabled' : ''} onclick="App.moveItemInSection(${sIdx}, ${iIdx}, 1)" title="Di chuyển xuống">▼</button>
@@ -2544,13 +2675,16 @@ const App = (() => {
                                  oninput="App.updateItemField(${sIdx}, ${iIdx}, 'name_jp', this.value)">
                         </td>
                         <td>
-                          <input type="text" style="width:100%;font-weight:800;color:#1e3a8a;border-color:#93c5fd;background:#fff;"
+                          <input type="text" id="sys-hdr-name-${sIdx}-${iIdx}" style="width:100%;font-weight:800;color:#1e3a8a;border-color:#93c5fd;background:#fff;"
                                  value="${esc(it.name_vi || '')}"
                                  placeholder="VD: Hệ 1 – Tháp xử lý khí FSD 0.5 - Model 55 (35 m³/min)"
                                  oninput="App.updateItemField(${sIdx}, ${iIdx}, 'name_vi', this.value)">
                         </td>
                         <td colspan="${rightSpan}" style="font-size:11.5px;color:#475569;">
                           <span class="tag-group-pill">Tiêu đề Hệ Tháp</span>
+                          <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;margin-left:8px;"
+                                  onclick="App.convertSystemHeaderToItem(${sIdx}, ${iIdx})"
+                                  title="Chuyển dòng tiêu đề hệ này về lại hạng mục bình thường">↩ Về hạng mục</button>
                         </td>
                         <td class="c">
                           <button type="button" class="btn btn-sm btn-danger" onclick="App.removeItem(${sIdx}, ${iIdx})" title="Xóa tiêu đề hệ này">${iconSvg('trash')}</button>
@@ -2562,23 +2696,27 @@ const App = (() => {
         const itemKey = `${sIdx}:${iIdx}`;
         const isCheckedForGroup = (state.selectedGroupItemKeys || []).includes(itemKey);
         const compBreakdown = (it.item_type === 'tower_bundle') ? hydrateTowerBundleBreakdown(it, q, sec) : null;
+        const isPricedSysHdr = isPricedSystemHeader(it);
         return `
-                      <tr class="${isIncluded ? '' : 'row-excluded'}">
+                      <tr class="${isIncluded ? '' : 'row-excluded'} ${isPricedSysHdr ? 'priced-system-header-row' : ''}">
                         <td class="c">
                           <div class="stt-cell-wrap">
                             <input type="checkbox" ${isIncluded ? 'checked' : ''}
                                    style="width:15px;height:15px;cursor:pointer;"
                                    title="${isIncluded ? 'Đang tính vào báo giá (Bỏ tích để KHÔNG báo giá mục này)' : 'Đang ẩn / KHÔNG báo giá (Tích để tính lại)'}"
                                    onchange="App.toggleItemIncluded(${sIdx}, ${iIdx}, this.checked)">
-                            <input type="text" style="width:44px;text-align:center;padding:3px 4px;${it.stt_custom ? 'border-color:#60a5fa;background:#eff6ff;font-weight:700;color:#1d4ed8;' : ''}"
+                            <input type="text" style="width:44px;text-align:center;padding:3px 4px;${isPricedSysHdr ? 'border-color:#93c5fd;background:#fff;font-weight:800;color:#1d4ed8;' : (it.stt_custom ? 'border-color:#60a5fa;background:#eff6ff;font-weight:700;color:#1d4ed8;' : '')}"
                                    value="${esc(it.stt)}"
-                                   title="${it.stt_custom ? 'STT tùy chỉnh (hiển thị nguyên văn trên bản in)' : 'STT tự động (có thể nhập tay, VD: A1., 1.1)'}"
-                                   oninput="App.updateItemStt(${sIdx}, ${iIdx}, this.value)">
+                                   title="Nhập số (1, 2...) hoặc nhập mã hệ (${secLetter}1, ${secLetter}.1...) rồi Enter để đặt làm Tiêu đề Hệ (vẫn giữ nguyên giá cả)"
+                                   oninput="App.updateItemStt(${sIdx}, ${iIdx}, this.value)"
+                                   onchange="if(this.dataset.enterHandled==='1'){this.dataset.enterHandled='';return;} App.commitItemStt(${sIdx}, ${iIdx}, this.value, false)"
+                                   onkeydown="if(event.key==='Enter'){event.preventDefault();this.dataset.enterHandled='1';App.commitItemStt(${sIdx}, ${iIdx}, this.value, true);}">
                             <div class="stt-move-stack">
                               <button type="button" class="stt-move-btn" ${isFirstRow ? 'disabled' : ''} onclick="App.moveItemInSection(${sIdx}, ${iIdx}, -1)" title="Di chuyển lên">▲</button>
                               <button type="button" class="stt-move-btn" ${isLastRow ? 'disabled' : ''} onclick="App.moveItemInSection(${sIdx}, ${iIdx}, 1)" title="Di chuyển xuống">▼</button>
                             </div>
                           </div>
+                          ${isPricedSysHdr ? '<div style="margin-top:2px;"><span class="tag-group-pill" style="font-size:9.5px;padding:1px 5px;">Tiêu đề Hệ</span></div>' : ''}
                           ${!isIncluded ? '<div style="margin-top:2px;"><span class="tag-excluded" style="font-size:9.5px;">Không BG</span></div>' : ''}
                         </td>
                         ${priceDisplayMode === 'custom_groups' ? `
@@ -3106,28 +3244,30 @@ const App = (() => {
     const m = getSelectedQuickTowerModel();
     if (!q || !m) return;
     if (!q.sections || q.sections.length === 0) {
-      q.sections = [{ id: 'sec-1', code: 'A1./ Khu vực 1', title: 'A1./ Khu vực 1', showSubtotal: true, subtotalLabel: 'TOTAL (A1)', items: [] }];
+      q.sections = [{ id: 'sec-1', code: 'A.', title: 'A./ Khu vực A', showSubtotal: true, subtotalLabel: 'TOTAL (A)', items: [] }];
     }
     const safeIdx = Math.min(Math.max(0, Number(secIdx || 0)), q.sections.length - 1);
     const sec = q.sections[safeIdx];
+    const secLetter = getSectionLetterPrefix(sec, safeIdx);
     const newItems = buildItemsForTowerModel(m, state.quickTowerInsertMode || 'itemized', {}, {}, `s${safeIdx}-${Date.now()}`);
     sec.items = sec.items || [];
 
     const existingRealItems = sec.items.filter(x => !isSystemHeaderItem(x));
-    const existingHeaders = sec.items.filter(x => isSystemHeaderItem(x));
+    const existingHeaders = sec.items.filter(x => isAnySystemHeader(x));
 
-    // Nếu nhóm đã có sẵn thiết bị của hệ trước đó -> tự động tách bằng Tiêu đề hệ riêng (A1, A2...) để không cần gõ ký hiệu hệ vào tên từng thiết bị
+    // Nếu nhóm đã có sẵn thiết bị của hệ trước đó -> tự động tách bằng Tiêu đề hệ riêng theo chữ cái nhóm (A1/A2, B1/B2, C1/C2...)
     if (existingRealItems.length > 0 && existingHeaders.length === 0) {
       const prevModelText = sec.model_ref?.product_line
         ? `${sec.model_ref.product_line} - Model ${sec.model_ref.model_code}`
         : (q.selected_product_line ? `${q.selected_product_line} - Model ${q.selected_model_code}` : 'Hệ tháp xử lý khí 1');
-      sec.items.unshift(makeSystemHeaderObject('A1', `Hệ 1 – ${prevModelText}`));
+      sec.items.unshift(makeSystemHeaderObject(`${secLetter}1`, `Hệ 1 – ${prevModelText}`));
     }
 
-    const nextSysNum = sec.items.filter(x => isSystemHeaderItem(x)).length + 1;
+    const nextSysNum = sec.items.filter(x => isAnySystemHeader(x)).length + 1;
     if (existingRealItems.length > 0 || existingHeaders.length > 0) {
+      const nextCode = getNextSystemHeaderCode(sec, safeIdx);
       sec.items.push(makeSystemHeaderObject(
-        `A${nextSysNum}`,
+        nextCode,
         `Hệ ${nextSysNum} – ${m.product_line} - Model ${m.model_code} (${m.flow_rate} m³/min)`
       ));
     }
@@ -3137,11 +3277,11 @@ const App = (() => {
     newItems.forEach(ni => {
       sec.items.push(ni);
     });
-    renumberSectionItems(sec);
+    renumberSectionItems(sec, false, safeIdx);
     state.quickAddTargetSecIdx = safeIdx;
     recalcActiveQuoteTotals();
     renderFlow2();
-    toast(`Đã nạp Hệ tháp ${m.product_line} - Model ${m.model_code} vào "${sec.title || `Khu vực ${safeIdx + 1}`}" kèm tiêu đề phân hệ riêng!`);
+    toast(`Đã nạp Hệ tháp ${m.product_line} - Model ${m.model_code} vào "${sec.title || `Khu vực ${secLetter}`}" kèm tiêu đề phân hệ riêng!`);
   }
 
   function addNewAreaWithTower() {
@@ -3150,59 +3290,31 @@ const App = (() => {
     if (!q || !m) return;
     q.sections = q.sections || [];
 
-    // Đếm các khu vực sản xuất hiện có (trước mục B./Khác nếu có) để đặt tên gọn A1, A2, A3...
-    const secBIdx = q.sections.findIndex(s => {
-      const t = `${s.code || ''} ${s.title || ''}`.toLowerCase();
-      return t.startsWith('b.') || t.startsWith('b/') || t.includes('khác') || t.includes('dịch vụ');
-    });
-    const prodSecCount = secBIdx >= 0 ? secBIdx : q.sections.length;
-    const areaNum = prodSecCount + 1;
-
-    // Nếu Khu vực 1 vẫn đang mang tiêu đề chung "A./製造 Sản xuất" -> nâng cấp lên "A1./ Khu vực 1 – ..." cho đồng bộ với A2
-    if (prodSecCount === 1 && q.sections[0]) {
-      const s0 = q.sections[0];
-      const s0Title = String(s0.title || '').trim();
-      if (/^A\.\//i.test(s0Title) && !/^A1/i.test(s0Title)) {
-        const m0Label = s0.model_ref?.product_line
-          ? ` – Hệ tháp ${s0.model_ref.product_line} Model ${s0.model_ref.model_code}`
-          : (q.selected_product_line ? ` – Hệ tháp ${q.selected_product_line} Model ${q.selected_model_code}` : '');
-        s0.title = `A1./ Khu vực 1${m0Label}`;
-        s0.code = s0.title;
-        if (!s0.subtotalLabel || s0.subtotalLabel === 'TOTAL (A)') {
-          s0.subtotalLabel = 'TOTAL (A1)';
-        }
-      }
-    }
-
-    const areaTitle = `A${areaNum}./ Khu vực ${areaNum} – Hệ tháp ${m.product_line} Model ${m.model_code}`;
-    const newItems = buildItemsForTowerModel(m, state.quickTowerInsertMode || 'itemized', {}, {}, `area${areaNum}-${Date.now()}`);
+    // Đánh chữ cái nối tiếp theo A., B., C., D....
+    const letter = getNextSectionLetter(q.sections);
+    const areaTitle = `${letter}./ Khu vực ${letter} – Hệ tháp ${m.product_line} Model ${m.model_code}`;
+    const newItems = buildItemsForTowerModel(m, state.quickTowerInsertMode || 'itemized', {}, {}, `area${letter}-${Date.now()}`);
 
     const newSec = {
       id: 'sec-' + Date.now(),
-      code: areaTitle,
+      code: `${letter}.`,
       title: areaTitle,
       showSubtotal: true,
-      subtotalLabel: `TOTAL (A${areaNum})`,
+      subtotalLabel: `TOTAL (${letter})`,
       bundleMode: state.quickTowerInsertMode === 'tower_bundle' ? 'bundled_set' : 'itemized',
       model_ref: { product_line: m.product_line, model_code: String(m.model_code) },
       excluded_default_insts: {},
       items: newItems
     };
 
-    let insertAt = q.sections.length;
-    if (secBIdx >= 0) {
-      q.sections.splice(secBIdx, 0, newSec);
-      insertAt = secBIdx;
-    } else {
-      q.sections.push(newSec);
-      insertAt = q.sections.length - 1;
-    }
+    q.sections.push(newSec);
+    const insertAt = q.sections.length - 1;
 
     state.quickAddTargetSecIdx = insertAt;
     renumberAllSections(q);
     recalcActiveQuoteTotals();
     renderFlow2();
-    toast(`Đã tạo "${areaTitle}" kèm tiêu đề hệ riêng & tự động cập nhật Phí QL/TK!`);
+    toast(`Đã tạo "${areaTitle}" & tự động cập nhật Phí QL/TK!`);
   }
 
   function setQuotePriceDisplayMode(mode) {
@@ -3506,15 +3618,25 @@ const App = (() => {
     let secBIdx = q.sections.findIndex((s, idx) => {
       if (idx === 0) return false;
       const t = `${s.code || ''} ${s.title || ''}`.trim().toLowerCase();
-      return t.startsWith('b.') || t.startsWith('b/') || t.includes('khác') || t.includes('dịch vụ');
+      return t.includes('khác') || t.includes('dịch vụ') || t.includes('他');
     });
+    if (secBIdx < 0) {
+      secBIdx = q.sections.findIndex((s, idx) => {
+        if (idx === 0) return false;
+        const t = `${s.code || ''} ${s.title || ''}`.trim().toLowerCase();
+        const hasProdEquip = (s.items || []).some(it => !isSystemHeaderItem(it) && !isMgmtFeeItem(it) && it.item_type !== 'service');
+        return (t.startsWith('b.') || t.startsWith('b/')) && !hasProdEquip;
+      });
+    }
     if (secBIdx < 0 && createIfMissing) {
+      const hasLetterB = q.sections.some(s => extractExplicitSectionLetter(s) === 'B');
+      const letter = hasLetterB ? getNextSectionLetter(q.sections) : 'B';
       const newSecB = {
-        id: 'sec-b',
-        code: 'B./他Khác',
-        title: 'B./他Khác',
+        id: 'sec-' + letter.toLowerCase() + '-' + Date.now(),
+        code: `${letter}./他Khác`,
+        title: `${letter}./他Khác`,
         showSubtotal: true,
-        subtotalLabel: 'TOTAL (B)',
+        subtotalLabel: `TOTAL (${letter})`,
         items: []
       };
       q.sections.push(newSecB);
@@ -3698,7 +3820,8 @@ const App = (() => {
       sec.code = val;
       const sel = document.getElementById('quickAddTargetSectionSelect');
       if (sel && sel.options[sIdx]) {
-        sel.options[sIdx].textContent = `[${sIdx + 1}] ${val || `Nhóm ${sIdx + 1}`} (${(sec.items || []).filter(x => x.included !== false && !isSystemHeaderItem(x)).length} mục)`;
+        const secLetter = getSectionLetterPrefix(sec, sIdx);
+        sel.options[sIdx].textContent = `[${secLetter}] ${val || `Khu vực ${secLetter}`} (${(sec.items || []).filter(x => x.included !== false && !isSystemHeaderItem(x)).length} mục)`;
       }
     }
     if (field === 'showSubtotal') renderFlow2();
@@ -3707,18 +3830,19 @@ const App = (() => {
   function addSection() {
     if (!state.activeQuote) return;
     state.activeQuote.sections = state.activeQuote.sections || [];
-    const idx = state.activeQuote.sections.length + 1;
+    const letter = getNextSectionLetter(state.activeQuote.sections);
+    const title = `${letter}./ Khu vực ${letter}`;
     state.activeQuote.sections.push({
       id: 'sec-' + Date.now(),
-      code: `Khu vực ${idx}`,
-      title: `Khu vực / Nhóm ${idx}`,
+      code: `${letter}.`,
+      title,
       showSubtotal: true,
-      subtotalLabel: `TOTAL (${idx})`,
+      subtotalLabel: `TOTAL (${letter})`,
       items: []
     });
     state.quickAddTargetSecIdx = state.activeQuote.sections.length - 1;
     renderFlow2();
-    toast(`Đã tạo "Khu vực / Nhóm ${idx}" và chọn sẵn làm đích thêm nhanh!`);
+    toast(`Đã tạo "${title}" và chọn sẵn làm đích thêm nhanh!`);
   }
 
   function removeSection(sIdx) {
@@ -3817,24 +3941,25 @@ const App = (() => {
     const sec = state.activeQuote?.sections?.[sIdx];
     if (!sec) return;
     sec.items = sec.items || [];
-    const curHeaderCount = sec.items.filter(x => isSystemHeaderItem(x)).length;
+    const curHeaderCount = sec.items.filter(x => isAnySystemHeader(x)).length;
     const nextNum = curHeaderCount + 1;
-    const hdr = makeSystemHeaderObject(`A${nextNum}`, `Hệ ${nextNum} – Hệ tháp xử lý khí`);
+    const nextCode = getNextSystemHeaderCode(sec, sIdx);
+    const hdr = makeSystemHeaderObject(nextCode, `Hệ ${nextNum} –`);
     // Nếu chưa có tiêu đề hệ nào trong nhóm mà đã có thiết bị -> chèn lên đầu nhóm để làm tiêu đề cho Hệ 1 luôn; còn lại nối cuối để bắt đầu Hệ mới
     if (curHeaderCount === 0 && sec.items.length > 0) {
       sec.items.unshift(hdr);
     } else {
       sec.items.push(hdr);
     }
-    renumberSectionItems(sec);
+    renumberSectionItems(sec, false, sIdx);
     renderFlow2();
-    toast(`Đã thêm tiêu đề hệ "${hdr.stt} – ${hdr.name_vi}" (dùng mũi tên ↑↓ để điều chỉnh vị trí nếu cần).`);
+    toast(`Đã thêm tiêu đề hệ "${hdr.stt} – ${hdr.name_vi}" (dùng mũi tên ▲▼ để điều chỉnh vị trí nếu cần).`);
   }
 
   function resetSectionStt(sIdx) {
     const sec = state.activeQuote?.sections?.[sIdx];
     if (!sec) return;
-    renumberSectionItems(sec, true);
+    renumberSectionItems(sec, true, sIdx);
     renderFlow2();
     toast('Đã đánh lại STT tự động (1, 2, 3...) theo từng hệ trong nhóm này!');
   }
@@ -3846,9 +3971,91 @@ const App = (() => {
     if (targetIdx < 0 || targetIdx >= sec.items.length) return;
     const [moved] = sec.items.splice(iIdx, 1);
     sec.items.splice(targetIdx, 0, moved);
-    renumberSectionItems(sec, false);
+    renumberSectionItems(sec, false, sIdx);
     state.selectedGroupItemKeys = [];
     renderFlow2();
+  }
+
+  function convertItemToSystemHeader(sIdx, iIdx, normalizedStt, focusNameInput = false) {
+    const sec = state.activeQuote?.sections?.[sIdx];
+    const it = sec?.items?.[iIdx];
+    if (!it) return;
+    if (!it._prev_item_snapshot) {
+      it._prev_item_snapshot = {
+        item_type: it.item_type || 'custom',
+        unit: it.unit || 'Pc/Cái',
+        quantity: it.quantity || 1,
+        cost_price: it.cost_price ?? 0,
+        base_price: it.base_price ?? 0,
+        adjustment: it.adjustment ?? 1,
+        unit_price: it.unit_price ?? 0,
+        total_price: it.total_price ?? 0,
+        specs_text: it.specs_text || '',
+        remark: it.remark || '',
+        merge_group: it.merge_group || ''
+      };
+    }
+    it.item_type = 'system_header';
+    it.stt = normalizedStt;
+    it.stt_custom = true;
+    it.merge_group = '';
+    it.unit = '';
+    it.quantity = 0;
+    it.cost_price = 0;
+    it.base_price = 0;
+    it.adjustment = 1;
+    it.unit_price = 0;
+    it.total_price = 0;
+    if (!String(it.name_vi || '').trim() || String(it.name_vi || '').trim() === 'Hạng mục mới') {
+      it.name_vi = `Hệ ${normalizedStt.replace(/\.$/, '')} –`;
+    }
+    renumberSectionItems(sec, false, sIdx);
+    recalcActiveQuoteTotals();
+    renderFlow2();
+    if (focusNameInput) {
+      const nameEl = document.getElementById(`sys-hdr-name-${sIdx}-${iIdx}`);
+      if (nameEl) {
+        nameEl.focus();
+        nameEl.select();
+      }
+    }
+    toast(`Đã chuyển dòng STT "${normalizedStt}" thành Tiêu đề Hệ! (Các dòng bên dưới tự đánh lại STT 1, 2, 3...)`);
+  }
+
+  function convertSystemHeaderToItem(sIdx, iIdx) {
+    const sec = state.activeQuote?.sections?.[sIdx];
+    const it = sec?.items?.[iIdx];
+    if (!it || !isSystemHeaderItem(it)) return;
+    const snap = it._prev_item_snapshot;
+    if (snap) {
+      it.item_type = snap.item_type || 'custom';
+      it.unit = snap.unit || 'Pc/Cái';
+      it.quantity = snap.quantity || 1;
+      it.cost_price = snap.cost_price ?? 0;
+      it.base_price = snap.base_price ?? 0;
+      it.adjustment = snap.adjustment ?? 1;
+      it.unit_price = snap.unit_price ?? 0;
+      it.total_price = snap.total_price ?? 0;
+      it.specs_text = snap.specs_text || '';
+      it.remark = snap.remark || '';
+      it.merge_group = snap.merge_group || '';
+      delete it._prev_item_snapshot;
+    } else {
+      it.item_type = 'custom';
+      it.unit = 'Pc/Cái';
+      it.quantity = 1;
+      it.cost_price = 0;
+      it.base_price = 0;
+      it.adjustment = 1;
+      it.unit_price = 0;
+      it.total_price = 0;
+    }
+    it.stt = '';
+    it.stt_custom = false;
+    renumberSectionItems(sec, false, sIdx);
+    recalcActiveQuoteTotals();
+    renderFlow2();
+    toast('Đã chuyển Tiêu đề Hệ về hạng mục thông thường!');
   }
 
   function updateItemStt(sIdx, iIdx, val) {
@@ -3857,6 +4064,44 @@ const App = (() => {
     const str = String(val ?? '');
     it.stt = str;
     it.stt_custom = Boolean(str.trim());
+  }
+
+  function commitItemStt(sIdx, iIdx, val, fromEnter = false) {
+    const sec = state.activeQuote?.sections?.[sIdx];
+    const it = sec?.items?.[iIdx];
+    if (!it) return;
+    const raw = String(val ?? '').trim();
+    if (!raw) {
+      it.stt = '';
+      it.stt_custom = false;
+      if (!isSystemHeaderItem(it)) {
+        renumberSectionItems(sec, false, sIdx);
+        renderFlow2();
+      }
+      return;
+    }
+    if (isSystemHeaderItem(it)) {
+      const nextStt = isSystemHeaderSttPattern(raw) ? normalizeSystemHeaderStt(raw) : raw;
+      it.stt = nextStt;
+      it.stt_custom = true;
+      if (nextStt !== raw) renderFlow2();
+      return;
+    }
+    if (isSystemHeaderSttPattern(raw)) {
+      const normalized = normalizeSystemHeaderStt(raw);
+      it.stt = normalized;
+      it.stt_custom = true;
+      // Giữ nguyên 100% giá cả, ĐVT, SL, thông số của dòng; đồng thời tự nhận diện làm Tiêu đề Hệ & đánh lại STT 1, 2, 3... cho các dòng bên dưới
+      renumberSectionItems(sec, false, sIdx);
+      recalcActiveQuoteTotals();
+      renderFlow2();
+      toast(`Đã đặt STT "${normalized}" làm Tiêu đề Hệ (giữ nguyên đầy đủ giá cả & tự đánh lại STT 1, 2, 3... bên dưới).`);
+      return;
+    }
+    it.stt = raw;
+    it.stt_custom = true;
+    renumberSectionItems(sec, false, sIdx);
+    renderFlow2();
   }
 
   function updateItemField(sIdx, iIdx, field, val) {
@@ -4738,7 +4983,7 @@ const App = (() => {
         if (prefixMatch) return `TOTAL (${prefixMatch[1]})`;
         return `TOTAL – ${rawTitle}`;
       }
-      return `TOTAL (${secIdx + 1})`;
+      return `TOTAL (${indexToAlpha(secIdx)})`;
     }
 
     function getSubBlockTotalLabel(blk, bIdx) {
@@ -4770,6 +5015,22 @@ const App = (() => {
       }
     }
 
+    function pushPricedHeaderItemRow(hdr, hidePrices = false) {
+      rows.push({
+        kind: 'item',
+        stt: String(hdr.stt || '').trim(),
+        title: `${hdr.name_jp ? hdr.name_jp + ' ' : ''}${hdr.name_vi || ''}`.trim(),
+        unit: hdr.unit || '',
+        qty: hdr.quantity || 1,
+        unitPrice: hidePrices ? null : hdr.unit_price,
+        totalPrice: hidePrices ? null : hdr.total_price,
+        remark: hdr.remark || '',
+        hidePrices,
+        rowClass: 'system-header-row'
+      });
+      pushItemDetailLines(hdr, 1);
+    }
+
     if (mode === 'single_total') {
       // Mã 06 & Yêu cầu hiển thị Total từng khu vực/hệ: ẩn giá thiết bị lẻ, vẫn hiện dòng TOTAL của từng hệ/khu vực trước khi sang khu vực tiếp theo
       let emittedSecTotals = 0;
@@ -4783,20 +5044,24 @@ const App = (() => {
         }
 
         const subBlocks = splitSectionIntoSubBlocks(activeAll)
-          .filter(b => b.items.some(x => x.included !== false));
+          .filter(b => getBlockPricedItems(b).length > 0 || b.items.some(x => x.included !== false));
         const showPerSubBlockTotal = subBlocks.length >= 2 && subBlocks.some(b => Boolean(b.header));
 
         subBlocks.forEach((blk, bIdx) => {
           if (blk.header) {
-            rows.push({
-              kind: 'system_header',
-              stt: String(blk.header.stt || '').trim(),
-              title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
-            });
+            if (blk.headerIsPriced && hasItemPricing(blk.header)) {
+              pushPricedHeaderItemRow(blk.header, true);
+            } else {
+              rows.push({
+                kind: 'system_header',
+                stt: String(blk.header.stt || '').trim(),
+                title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
+              });
+            }
           }
           let runningStt = 1;
-          const blkActive = blk.items.filter(x => x.included !== false);
-          blkActive.forEach(it => {
+          const blkSubItems = blk.items.filter(x => x.included !== false);
+          blkSubItems.forEach(it => {
             const customOrSeqStt = String(it.stt || '').trim() || String(runningStt);
             rows.push({
               kind: 'item',
@@ -4813,8 +5078,9 @@ const App = (() => {
             runningStt++;
             pushItemDetailLines(it, 1);
           });
-          if (showPerSubBlockTotal && blkActive.length > 0) {
-            const blkTotal = blkActive.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
+          const blkPriced = getBlockPricedItems(blk);
+          if (showPerSubBlockTotal && blkPriced.length > 0) {
+            const blkTotal = blkPriced.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
             rows.push({
               kind: 'subtotal',
               label: getSubBlockTotalLabel(blk, bIdx),
@@ -4856,7 +5122,7 @@ const App = (() => {
         if (activeReal.length === 0) return;
 
         const subBlocks = splitSectionIntoSubBlocks(activeAll)
-          .filter(b => b.items.some(x => x.included !== false));
+          .filter(b => getBlockPricedItems(b).length > 0);
         const hasMultipleSystemHeaders = subBlocks.some(b => Boolean(b.header));
 
         if (hasMultipleSystemHeaders) {
@@ -4864,11 +5130,11 @@ const App = (() => {
             rows.push({ kind: 'sec_header', title: sec.title });
           }
           subBlocks.forEach((blk, bIdx) => {
-            const blkItems = blk.items.filter(x => x.included !== false);
+            const blkItems = getBlockPricedItems(blk);
             if (blkItems.length === 0) return;
             const blkTotal = blkItems.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
             const blkStt = blk.header
-              ? (String(blk.header.stt || '').trim() || `A${bIdx + 1}`)
+              ? (String(blk.header.stt || '').trim() || `${getSectionLetterPrefix(sec, sIdx)}${bIdx + 1}`)
               : (romanLabels[secDisplayIdx] || String(secDisplayIdx + 1));
             secDisplayIdx++;
             const blkTitle = blk.header
@@ -4953,15 +5219,13 @@ const App = (() => {
     }
 
     if (mode === 'custom_groups') {
-      // Mã 07 & Mã 16: Gộp nhóm linh hoạt — giữ nguyên Tiêu đề hệ, tôn trọng STT người dùng nhập & hiện Total từng hệ/khu vực trước khi sang khu vực tiếp theo
+      // Mã 07 & Mã 16: Gộp nhóm linh hoạt — giữ nguyên Tiêu đề hệ (cả tiêu đề thuần và dòng có giá), tôn trọng STT người dùng nhập & hiện Total từng hệ/khu vực
       const allActiveItems = [];
       sections.forEach((sec, sIdx) => {
         const subBlocks = splitSectionIntoSubBlocks((sec.items || []).filter(it => it.included !== false));
         subBlocks.forEach((blk, bIdx) => {
-          blk.items.forEach(it => {
-            if (it.included !== false && !isSystemHeaderItem(it)) {
-              allActiveItems.push({ it, sIdx, bIdx });
-            }
+          getBlockPricedItems(blk).forEach(it => {
+            allActiveItems.push({ it, sIdx, bIdx });
           });
         });
       });
@@ -4999,29 +5263,33 @@ const App = (() => {
         subBlocks.forEach((blk, bIdx) => {
           const blkEntries = [];
           let localStt = 1;
-          if (blk.header) {
+          const headerRenderedAsItem = Boolean(blk.header && blk.headerIsPriced && hasItemPricing(blk.header));
+          if (blk.header && !headerRenderedAsItem) {
             blkEntries.push({
               type: 'sys_hdr',
               stt: String(blk.header.stt || '').trim(),
               title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
             });
           }
-          const blkActive = blk.items.filter(x => x.included !== false);
+          const blkActive = getBlockPricedItems(blk);
           blkActive.forEach(it => {
+            const isHdrRow = Boolean(headerRenderedAsItem && it === blk.header);
             const gName = String(it.merge_group || '').trim();
             if (!gName) {
-              const singleStt = (it.stt_custom && String(it.stt || '').trim())
-                ? String(it.stt).trim()
-                : (String(it.stt || '').trim() || String(localStt));
-              localStt++;
-              blkEntries.push({ type: 'single', stt: singleStt, it });
+              const singleStt = isHdrRow
+                ? String(it.stt || '').trim()
+                : ((it.stt_custom && String(it.stt || '').trim())
+                  ? String(it.stt).trim()
+                  : (String(it.stt || '').trim() || String(localStt)));
+              if (!isHdrRow) localStt++;
+              blkEntries.push({ type: 'single', stt: singleStt, it, rowClass: isHdrRow ? 'system-header-row' : '' });
             } else if (!emittedGroups.has(gName)) {
               emittedGroups.add(gName);
               const members = allActiveItems
                 .filter(x => String(x.it.merge_group || '').trim() === gName)
                 .map(x => x.it);
               const groupTotal = members.reduce((sum, m) => sum + Number(m.total_price || 0), 0);
-              blkEntries.push({ type: 'group', stt: String(localStt++), gName, members, groupTotal });
+              blkEntries.push({ type: 'group', stt: isHdrRow ? String(it.stt || '').trim() : String(localStt++), gName, members, groupTotal });
             }
           });
           if (blkEntries.length > 0) {
@@ -5053,7 +5321,7 @@ const App = (() => {
                 totalPrice: it.total_price,
                 remark: it.remark || '',
                 hidePrices: false,
-                rowClass: ''
+                rowClass: entry.rowClass || ''
               });
               pushItemDetailLines(it, 1);
             } else {
@@ -5129,14 +5397,18 @@ const App = (() => {
 
       subBlocks.forEach((blk, bIdx) => {
         if (blk.header) {
-          rows.push({
-            kind: 'system_header',
-            stt: String(blk.header.stt || '').trim(),
-            title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
-          });
+          if (blk.headerIsPriced && hasItemPricing(blk.header)) {
+            pushPricedHeaderItemRow(blk.header, false);
+          } else {
+            rows.push({
+              kind: 'system_header',
+              stt: String(blk.header.stt || '').trim(),
+              title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
+            });
+          }
         }
-        const blkActive = blk.items.filter(x => x.included !== false);
-        blkActive.forEach(it => {
+        const blkSubItems = blk.items.filter(x => x.included !== false);
+        blkSubItems.forEach(it => {
           rows.push({
             kind: 'item',
             stt: it.stt || '',
@@ -5151,8 +5423,9 @@ const App = (() => {
           });
           pushItemDetailLines(it, 1);
         });
-        if (showPerSubBlockTotal && blkActive.length > 0) {
-          const blkTotal = blkActive.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
+        const blkPriced = getBlockPricedItems(blk);
+        if (showPerSubBlockTotal && blkPriced.length > 0) {
+          const blkTotal = blkPriced.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
           rows.push({
             kind: 'subtotal',
             label: getSubBlockTotalLabel(blk, bIdx),
@@ -6527,7 +6800,9 @@ const App = (() => {
           </tr>
         `;
       } else if (r.kind === 'item') {
-        const bgRow = (r.rowClass === 'group-parent-row' || r.rowClass === 'bundle-section-row') ? 'background:#f8fafc;' : '';
+        const bgRow = r.rowClass === 'system-header-row'
+          ? 'background:#e8eef7; color:#1f3864;'
+          : ((r.rowClass === 'group-parent-row' || r.rowClass === 'bundle-section-row') ? 'background:#f8fafc;' : '');
         itemsRowsWord += `
           <tr>
             <td style="border:1pt solid #000; padding:3.5pt 4pt; text-align:center; font-weight:bold; ${bgRow}">${esc(r.stt)}</td>
@@ -8883,6 +9158,8 @@ xmlns="http://www.w3.org/TR/REC-html40">
     addBlankItem,
     removeItem,
     updateItemStt,
+    commitItemStt,
+    convertSystemHeaderToItem,
     updateItemField,
     updateItemPriceCalc,
     handleItemPriceBlur,

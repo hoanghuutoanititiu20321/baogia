@@ -4350,6 +4350,15 @@ td.q-people-merged {
   vertical-align: middle;
 }
 
+.priced-system-header-row {
+  background: #eff6ff !important;
+  border-top: 2px solid #93c5fd;
+}
+
+.priced-system-header-row td {
+  background: #eff6ff !important;
+}
+
 .stt-cell-wrap {
   display: inline-flex;
   align-items: center;
