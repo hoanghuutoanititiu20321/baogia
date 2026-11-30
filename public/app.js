@@ -4725,6 +4725,28 @@ const App = (() => {
 
     const fmtSpec = (txt) => formatSpecForLevel(txt, specLevel);
 
+    const activeSections = sections.filter(sec =>
+      (sec.items || []).some(it => it.included !== false && !isSystemHeaderItem(it))
+    );
+    const hasMultipleSections = activeSections.length > 1;
+
+    function getSectionTotalLabel(sec, secIdx) {
+      if (sec.subtotalLabel && sec.subtotalLabel.trim()) return sec.subtotalLabel.trim();
+      const rawTitle = String(sec.title || sec.code || '').trim();
+      if (rawTitle) {
+        const prefixMatch = rawTitle.match(/^([A-Za-z0-9]+|[IVX]+)\s*[\.\/]/);
+        if (prefixMatch) return `TOTAL (${prefixMatch[1]})`;
+        return `TOTAL – ${rawTitle}`;
+      }
+      return `TOTAL (${secIdx + 1})`;
+    }
+
+    function getSubBlockTotalLabel(blk, bIdx) {
+      const code = String(blk?.header?.stt || '').trim().replace(/\.$/, '');
+      if (code) return `TOTAL (${code})`;
+      return `TOTAL (Hệ ${bIdx + 1})`;
+    }
+
     function pushItemDetailLines(it, baseIndent = 1) {
       const sp = fmtSpec(it.specs_text || '');
       if (sp) {
@@ -4749,54 +4771,86 @@ const App = (() => {
     }
 
     if (mode === 'single_total') {
-      // Mã 06 & Mã 04: 1 giá tổng toàn bộ — liệt kê đầy đủ thiết bị nhưng ẩn đơn giá & thành tiền từng mục
-      sections.forEach(sec => {
-        const activeItems = (sec.items || []).filter(it => it.included !== false);
-        if (activeItems.length === 0) return;
+      // Mã 06 & Yêu cầu hiển thị Total từng khu vực/hệ: ẩn giá thiết bị lẻ, vẫn hiện dòng TOTAL của từng hệ/khu vực trước khi sang khu vực tiếp theo
+      let emittedSecTotals = 0;
+      sections.forEach((sec, sIdx) => {
+        const activeAll = (sec.items || []).filter(it => it.included !== false);
+        const activeReal = activeAll.filter(it => !isSystemHeaderItem(it));
+        if (activeReal.length === 0) return;
+
         if (sec.title && sec.title.trim()) {
           rows.push({ kind: 'sec_header', title: sec.title });
         }
-        let runningStt = 1;
-        activeItems.forEach(it => {
-          if (isSystemHeaderItem(it)) {
+
+        const subBlocks = splitSectionIntoSubBlocks(activeAll)
+          .filter(b => b.items.some(x => x.included !== false));
+        const showPerSubBlockTotal = subBlocks.length >= 2 && subBlocks.some(b => Boolean(b.header));
+
+        subBlocks.forEach((blk, bIdx) => {
+          if (blk.header) {
             rows.push({
               kind: 'system_header',
-              stt: String(it.stt || '').trim(),
-              title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`.trim()
+              stt: String(blk.header.stt || '').trim(),
+              title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
             });
-            runningStt = 1;
-            return;
           }
-          const customOrSeqStt = String(it.stt || '').trim() || String(runningStt);
-          rows.push({
-            kind: 'item',
-            stt: customOrSeqStt,
-            title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`,
-            unit: it.unit || '',
-            qty: it.quantity || 1,
-            unitPrice: null,
-            totalPrice: null,
-            remark: it.remark || '',
-            hidePrices: true,
-            rowClass: ''
+          let runningStt = 1;
+          const blkActive = blk.items.filter(x => x.included !== false);
+          blkActive.forEach(it => {
+            const customOrSeqStt = String(it.stt || '').trim() || String(runningStt);
+            rows.push({
+              kind: 'item',
+              stt: customOrSeqStt,
+              title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`,
+              unit: it.unit || '',
+              qty: it.quantity || 1,
+              unitPrice: null,
+              totalPrice: null,
+              remark: it.remark || '',
+              hidePrices: true,
+              rowClass: ''
+            });
+            runningStt++;
+            pushItemDetailLines(it, 1);
           });
-          runningStt++;
-          pushItemDetailLines(it, 1);
+          if (showPerSubBlockTotal && blkActive.length > 0) {
+            const blkTotal = blkActive.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
+            rows.push({
+              kind: 'subtotal',
+              label: getSubBlockTotalLabel(blk, bIdx),
+              amount: blkTotal,
+              isSubSystem: true
+            });
+          }
         });
+
+        if (hasMultipleSections || sec.showSubtotal || showPerSubBlockTotal) {
+          rows.push({
+            kind: 'subtotal',
+            label: getSectionTotalLabel(sec, sIdx),
+            amount: sec.subtotal
+          });
+          emittedSecTotals++;
+        }
       });
 
-      rows.push({
-        kind: 'subtotal',
-        label: t.total_label_before_tax || 'TỔNG GIÁ TRỌN GÓI TRƯỚC THUẾ (TOTAL Before TAX)',
-        amount: q.subtotal_before_tax
-      });
-      return { rows, showBeforeTaxInSummary: false, mode, specLevel };
+      if (emittedSecTotals === 0) {
+        rows.push({
+          kind: 'subtotal',
+          label: t.total_label_before_tax || 'TỔNG GIÁ TRỌN GÓI TRƯỚC THUẾ (TOTAL Before TAX)',
+          amount: q.subtotal_before_tax
+        });
+        return { rows, showBeforeTaxInSummary: false, mode, specLevel };
+      }
+      return { rows, showBeforeTaxInSummary: emittedSecTotals > 1, mode, specLevel };
     }
 
     if (mode === 'per_section') {
-      // Mã 06 & Mã 16: 1 giá trọn gói cho từng hệ / khu vực — nếu trong 1 mục có nhiều Tiêu đề hệ (A1, A2) thì tự tách giá theo từng hệ!
+      // Mã 06 & Yêu cầu hiển thị Total từng khu vực/hệ: 1 giá trọn gói cho từng hệ/khu vực + dòng TOTAL rõ ràng trước khi chuyển sang hệ/khu vực tiếp theo
       let secDisplayIdx = 0;
-      sections.forEach(sec => {
+      let emittedSecTotals = 0;
+
+      sections.forEach((sec, sIdx) => {
         const activeAll = (sec.items || []).filter(it => it.included !== false);
         const activeReal = activeAll.filter(it => !isSystemHeaderItem(it));
         if (activeReal.length === 0) return;
@@ -4843,7 +4897,21 @@ const App = (() => {
               });
               pushItemDetailLines(it, 2);
             });
+            if (subBlocks.length >= 2) {
+              rows.push({
+                kind: 'subtotal',
+                label: getSubBlockTotalLabel(blk, bIdx),
+                amount: blkTotal,
+                isSubSystem: true
+              });
+            }
           });
+          rows.push({
+            kind: 'subtotal',
+            label: getSectionTotalLabel(sec, sIdx),
+            amount: sec.subtotal
+          });
+          emittedSecTotals++;
           return;
         }
 
@@ -4873,181 +4941,246 @@ const App = (() => {
           });
           pushItemDetailLines(it, 2);
         });
+        rows.push({
+          kind: 'subtotal',
+          label: getSectionTotalLabel(sec, sIdx),
+          amount: sec.subtotal
+        });
+        emittedSecTotals++;
       });
-      return { rows, showBeforeTaxInSummary: true, mode, specLevel };
+
+      return { rows, showBeforeTaxInSummary: emittedSecTotals > 1, mode, specLevel };
     }
 
     if (mode === 'custom_groups') {
-      // Mã 07 & Mã 16: Gộp nhóm linh hoạt — giữ nguyên Tiêu đề hệ & tôn trọng STT người dùng nhập
+      // Mã 07 & Mã 16: Gộp nhóm linh hoạt — giữ nguyên Tiêu đề hệ, tôn trọng STT người dùng nhập & hiện Total từng hệ/khu vực trước khi sang khu vực tiếp theo
       const allActiveItems = [];
       sections.forEach((sec, sIdx) => {
-        (sec.items || []).forEach(it => {
-          if (it.included !== false && !isSystemHeaderItem(it)) allActiveItems.push({ it, sIdx });
+        const subBlocks = splitSectionIntoSubBlocks((sec.items || []).filter(it => it.included !== false));
+        subBlocks.forEach((blk, bIdx) => {
+          blk.items.forEach(it => {
+            if (it.included !== false && !isSystemHeaderItem(it)) {
+              allActiveItems.push({ it, sIdx, bIdx });
+            }
+          });
         });
       });
 
       const groupSecMap = new Map();
-      allActiveItems.forEach(({ it, sIdx }) => {
+      const groupBlockMap = new Map();
+      allActiveItems.forEach(({ it, sIdx, bIdx }) => {
         const g = String(it.merge_group || '').trim();
         if (!g) return;
         if (!groupSecMap.has(g)) groupSecMap.set(g, new Set());
         groupSecMap.get(g).add(sIdx);
+        if (!groupBlockMap.has(g)) groupBlockMap.set(g, new Set());
+        groupBlockMap.get(g).add(`${sIdx}:${bIdx}`);
       });
-      const hasCrossSecGroup = Array.from(groupSecMap.values()).some(set => set.size > 1);
+      const crossSecGroups = new Set(
+        Array.from(groupSecMap.entries()).filter(([, set]) => set.size > 1).map(([g]) => g)
+      );
+      const crossBlockGroups = new Set(
+        Array.from(groupBlockMap.entries()).filter(([, set]) => set.size > 1).map(([g]) => g)
+      );
       const emittedGroups = new Set();
+      let emittedSecTotals = 0;
 
       sections.forEach((sec, sIdx) => {
-        const activeItems = (sec.items || []).filter(it => it.included !== false);
-        if (activeItems.length === 0) return;
+        const activeAll = (sec.items || []).filter(it => it.included !== false);
+        const activeReal = activeAll.filter(it => !isSystemHeaderItem(it));
+        if (activeReal.length === 0) return;
 
-        const secVisibleRows = [];
-        let localStt = 1;
+        const secHasCrossSecGroup = activeReal.some(it => crossSecGroups.has(String(it.merge_group || '').trim()));
+        const subBlocks = splitSectionIntoSubBlocks(activeAll)
+          .filter(b => b.header || b.items.some(x => x.included !== false));
+        const showPerSubBlockTotal = subBlocks.length >= 2 && subBlocks.some(b => Boolean(b.header));
 
-        activeItems.forEach(it => {
-          if (isSystemHeaderItem(it)) {
-            secVisibleRows.push({
+        const secRenderedEntries = [];
+        subBlocks.forEach((blk, bIdx) => {
+          const blkEntries = [];
+          let localStt = 1;
+          if (blk.header) {
+            blkEntries.push({
               type: 'sys_hdr',
-              stt: String(it.stt || '').trim(),
-              title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`.trim()
+              stt: String(blk.header.stt || '').trim(),
+              title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
             });
-            localStt = 1;
-            return;
           }
-          const gName = String(it.merge_group || '').trim();
-          if (!gName) {
-            const singleStt = (it.stt_custom && String(it.stt || '').trim())
-              ? String(it.stt).trim()
-              : (String(it.stt || '').trim() || String(localStt));
-            localStt++;
-            secVisibleRows.push({ type: 'single', stt: singleStt, it });
-          } else if (!emittedGroups.has(gName)) {
-            emittedGroups.add(gName);
-            const members = allActiveItems
-              .filter(x => String(x.it.merge_group || '').trim() === gName)
-              .map(x => x.it);
-            const groupTotal = members.reduce((sum, m) => sum + Number(m.total_price || 0), 0);
-            secVisibleRows.push({ type: 'group', stt: String(localStt++), gName, members, groupTotal });
+          const blkActive = blk.items.filter(x => x.included !== false);
+          blkActive.forEach(it => {
+            const gName = String(it.merge_group || '').trim();
+            if (!gName) {
+              const singleStt = (it.stt_custom && String(it.stt || '').trim())
+                ? String(it.stt).trim()
+                : (String(it.stt || '').trim() || String(localStt));
+              localStt++;
+              blkEntries.push({ type: 'single', stt: singleStt, it });
+            } else if (!emittedGroups.has(gName)) {
+              emittedGroups.add(gName);
+              const members = allActiveItems
+                .filter(x => String(x.it.merge_group || '').trim() === gName)
+                .map(x => x.it);
+              const groupTotal = members.reduce((sum, m) => sum + Number(m.total_price || 0), 0);
+              blkEntries.push({ type: 'group', stt: String(localStt++), gName, members, groupTotal });
+            }
+          });
+          if (blkEntries.length > 0) {
+            const blkTotal = blkActive.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
+            const blkHasCrossBlockGroup = blkActive.some(x => crossBlockGroups.has(String(x.merge_group || '').trim()));
+            secRenderedEntries.push({ blk, bIdx, blkEntries, blkTotal, blkHasCrossBlockGroup, hasActiveItems: blkActive.length > 0 });
           }
         });
 
-        if (secVisibleRows.length === 0) return;
+        if (secRenderedEntries.length === 0) return;
 
         if (sec.title && sec.title.trim()) {
           rows.push({ kind: 'sec_header', title: sec.title });
         }
 
-        secVisibleRows.forEach(entry => {
-          if (entry.type === 'sys_hdr') {
-            rows.push({ kind: 'system_header', stt: entry.stt, title: entry.title });
-          } else if (entry.type === 'single') {
-            const it = entry.it;
-            rows.push({
-              kind: 'item',
-              stt: entry.stt,
-              title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`,
-              unit: it.unit || '',
-              qty: it.quantity || 1,
-              unitPrice: it.unit_price,
-              totalPrice: it.total_price,
-              remark: it.remark || '',
-              hidePrices: false,
-              rowClass: ''
-            });
-            pushItemDetailLines(it, 1);
-          } else {
-            rows.push({
-              kind: 'item',
-              stt: entry.stt,
-              title: entry.gName,
-              unit: 'Gói / Set',
-              qty: 1,
-              unitPrice: entry.groupTotal,
-              totalPrice: entry.groupTotal,
-              remark: `Gộp ${entry.members.length} mục`,
-              hidePrices: false,
-              rowClass: 'group-parent-row'
-            });
-            entry.members.forEach(mem => {
+        secRenderedEntries.forEach(({ blk, bIdx, blkEntries, blkTotal, blkHasCrossBlockGroup, hasActiveItems }) => {
+          blkEntries.forEach(entry => {
+            if (entry.type === 'sys_hdr') {
+              rows.push({ kind: 'system_header', stt: entry.stt, title: entry.title });
+            } else if (entry.type === 'single') {
+              const it = entry.it;
               rows.push({
-                kind: 'sub_line',
-                text: `- ${mem.name_jp ? mem.name_jp + ' ' : ''}${mem.name_vi || ''}`,
-                rightText: `x ${mem.quantity || 1} ${mem.unit || ''}`.trim(),
-                remark: mem.remark || '',
-                indentLevel: 1
+                kind: 'item',
+                stt: entry.stt,
+                title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`,
+                unit: it.unit || '',
+                qty: it.quantity || 1,
+                unitPrice: it.unit_price,
+                totalPrice: it.total_price,
+                remark: it.remark || '',
+                hidePrices: false,
+                rowClass: ''
               });
-              pushItemDetailLines(mem, 2);
+              pushItemDetailLines(it, 1);
+            } else {
+              rows.push({
+                kind: 'item',
+                stt: entry.stt,
+                title: entry.gName,
+                unit: 'Gói / Set',
+                qty: 1,
+                unitPrice: entry.groupTotal,
+                totalPrice: entry.groupTotal,
+                remark: `Gộp ${entry.members.length} mục`,
+                hidePrices: false,
+                rowClass: 'group-parent-row'
+              });
+              entry.members.forEach(mem => {
+                rows.push({
+                  kind: 'sub_line',
+                  text: `- ${mem.name_jp ? mem.name_jp + ' ' : ''}${mem.name_vi || ''}`,
+                  rightText: `x ${mem.quantity || 1} ${mem.unit || ''}`.trim(),
+                  remark: mem.remark || '',
+                  indentLevel: 1
+                });
+                pushItemDetailLines(mem, 2);
+              });
+            }
+          });
+          if (showPerSubBlockTotal && !blkHasCrossBlockGroup && hasActiveItems) {
+            rows.push({
+              kind: 'subtotal',
+              label: getSubBlockTotalLabel(blk, bIdx),
+              amount: blkTotal,
+              isSubSystem: true
             });
           }
         });
 
-        if (!hasCrossSecGroup && sec.showSubtotal) {
+        if (!secHasCrossSecGroup && (hasMultipleSections || sec.showSubtotal || showPerSubBlockTotal)) {
           rows.push({
             kind: 'subtotal',
-            label: sec.subtotalLabel || 'TOTAL',
+            label: getSectionTotalLabel(sec, sIdx),
             amount: sec.subtotal
           });
+          emittedSecTotals++;
         }
       });
 
-      const anySecSubtotalShown = !hasCrossSecGroup && sections.some(s => s.showSubtotal && (s.items || []).some(x => x.included !== false && !isSystemHeaderItem(x)));
-      if (!anySecSubtotalShown) {
+      if (emittedSecTotals === 0) {
         rows.push({
           kind: 'subtotal',
           label: t.total_label_before_tax || 'TOTAL',
           amount: q.subtotal_before_tax
         });
+        return { rows, showBeforeTaxInSummary: false, mode, specLevel };
       }
-      return { rows, showBeforeTaxInSummary: anySecSubtotalShown, mode, specLevel };
+      return { rows, showBeforeTaxInSummary: hasMultipleSections || emittedSecTotals > 1, mode, specLevel };
     }
 
-    // Mặc định: mode === 'itemized' (Mã 08 & Mã 16: chi tiết giá từng thiết bị, giữ đúng STT & Tiêu đề hệ)
-    sections.forEach(sec => {
-      const activeItems = (sec.items || []).filter(it => it.included !== false);
-      if (activeItems.length === 0) return;
+    // Mặc định: mode === 'itemized' (Mã 08 & Mã 16: chi tiết giá từng thiết bị + luôn hiện Total từng hệ/khu vực trước khi sang khu vực tiếp theo)
+    let emittedSecTotals = 0;
+    sections.forEach((sec, sIdx) => {
+      const activeAll = (sec.items || []).filter(it => it.included !== false);
+      const activeReal = activeAll.filter(it => !isSystemHeaderItem(it));
+      if (activeReal.length === 0) return;
+
       if (sec.title && sec.title.trim()) {
         rows.push({ kind: 'sec_header', title: sec.title });
       }
-      activeItems.forEach(it => {
-        if (isSystemHeaderItem(it)) {
+
+      const subBlocks = splitSectionIntoSubBlocks(activeAll)
+        .filter(b => b.header || b.items.some(x => x.included !== false));
+      const showPerSubBlockTotal = subBlocks.length >= 2 && subBlocks.some(b => Boolean(b.header));
+
+      subBlocks.forEach((blk, bIdx) => {
+        if (blk.header) {
           rows.push({
             kind: 'system_header',
-            stt: String(it.stt || '').trim(),
-            title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`.trim()
+            stt: String(blk.header.stt || '').trim(),
+            title: `${blk.header.name_jp ? blk.header.name_jp + ' ' : ''}${blk.header.name_vi || ''}`.trim()
           });
-          return;
         }
-        rows.push({
-          kind: 'item',
-          stt: it.stt || '',
-          title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`,
-          unit: it.unit || '',
-          qty: it.quantity || 1,
-          unitPrice: it.unit_price,
-          totalPrice: it.total_price,
-          remark: it.remark || '',
-          hidePrices: false,
-          rowClass: ''
+        const blkActive = blk.items.filter(x => x.included !== false);
+        blkActive.forEach(it => {
+          rows.push({
+            kind: 'item',
+            stt: it.stt || '',
+            title: `${it.name_jp ? it.name_jp + ' ' : ''}${it.name_vi || ''}`,
+            unit: it.unit || '',
+            qty: it.quantity || 1,
+            unitPrice: it.unit_price,
+            totalPrice: it.total_price,
+            remark: it.remark || '',
+            hidePrices: false,
+            rowClass: ''
+          });
+          pushItemDetailLines(it, 1);
         });
-        pushItemDetailLines(it, 1);
+        if (showPerSubBlockTotal && blkActive.length > 0) {
+          const blkTotal = blkActive.reduce((sum, x) => sum + Number(x.total_price || 0), 0);
+          rows.push({
+            kind: 'subtotal',
+            label: getSubBlockTotalLabel(blk, bIdx),
+            amount: blkTotal,
+            isSubSystem: true
+          });
+        }
       });
-      if (sec.showSubtotal) {
+
+      if (hasMultipleSections || sec.showSubtotal || showPerSubBlockTotal) {
         rows.push({
           kind: 'subtotal',
-          label: sec.subtotalLabel || 'TOTAL',
+          label: getSectionTotalLabel(sec, sIdx),
           amount: sec.subtotal
         });
+        emittedSecTotals++;
       }
     });
 
-    const anySecSubtotal = sections.some(s => s.showSubtotal && (s.items || []).some(x => x.included !== false && !isSystemHeaderItem(x)));
-    if (!anySecSubtotal) {
+    if (emittedSecTotals === 0) {
       rows.push({
         kind: 'subtotal',
         label: t.total_label_before_tax || 'TOTAL',
         amount: q.subtotal_before_tax
       });
+      return { rows, showBeforeTaxInSummary: false, mode, specLevel };
     }
-    return { rows, showBeforeTaxInSummary: anySecSubtotal, mode, specLevel };
+    return { rows, showBeforeTaxInSummary: emittedSecTotals > 1, mode, specLevel };
   }
 
   function renderPrintView() {
@@ -5127,7 +5260,7 @@ const App = (() => {
         `;
       } else if (r.kind === 'subtotal') {
         tableRowsHtml += `
-          <tr class="subtotal-row">
+          <tr class="subtotal-row ${r.isSubSystem ? 'sub-system-total-row' : ''}">
             <td colspan="5">${esc(r.label || 'TOTAL')}</td>
             <td style="text-align:right;">${fmtPdfNum(r.amount)}</td>
             <td></td>
@@ -6436,15 +6569,17 @@ const App = (() => {
           </tr>
         `;
       } else if (r.kind === 'subtotal') {
+        const subBg = r.isSubSystem ? '#eef2f7' : '#f8fafc';
+        const subColor = r.isSubSystem ? 'color:#1f3864;' : '';
         itemsRowsWord += `
           <tr>
-            <td colspan="5" style="border:1pt solid #000; padding:4pt 8pt; text-align:center; font-weight:bold; background:#f8fafc;">
+            <td colspan="5" style="border:1pt solid #000; padding:4pt 8pt; text-align:center; font-weight:bold; background:${subBg}; ${subColor}">
               ${esc(r.label || 'TOTAL')}
             </td>
-            <td style="border:1pt solid #000; padding:4pt 6pt; text-align:right; font-weight:bold; background:#f8fafc;">
+            <td style="border:1pt solid #000; padding:4pt 6pt; text-align:right; font-weight:bold; background:${subBg}; ${subColor}">
               ${fmtPdfNum(r.amount)}
             </td>
-            <td style="border:1pt solid #000; background:#f8fafc;"></td>
+            <td style="border:1pt solid #000; background:${subBg};"></td>
           </tr>
         `;
       }

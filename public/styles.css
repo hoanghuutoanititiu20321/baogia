@@ -4332,6 +4332,14 @@ td.q-people-merged {
   color: #1f3864;
 }
 
+.kkvn-items-table tr.sub-system-total-row td {
+  background: #f8fafc;
+  font-weight: 700;
+  color: #1f3864;
+  border-top: 1px dashed #64748b;
+  border-bottom: 1px solid #000;
+}
+
 .system-header-edit-row {
   background: #eff6ff !important;
   border-top: 2px solid #93c5fd;
