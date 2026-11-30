@@ -5333,7 +5333,7 @@ const App = (() => {
                 qty: 1,
                 unitPrice: entry.groupTotal,
                 totalPrice: entry.groupTotal,
-                remark: `Gộp ${entry.members.length} mục`,
+                // remark: `Gộp ${entry.members.length} mục`,
                 hidePrices: false,
                 rowClass: 'group-parent-row'
               });
