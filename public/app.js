@@ -82,11 +82,15 @@ const App = (() => {
     printPickerOpen: false,
     watermarkDataUrlCache: {},
 
-    // Notifications state
+    // Notifications & realtime sync state (Mã 18 & Mã 19)
     notifications: [],
     unreadNotifications: 0,
     lastSeenNotifId: 0,
-    notifPollTimer: null
+    notifPollTimer: null,
+    activeQuoteDirty: false,
+    activeQuoteRemoteUpdate: null,
+    lastQuotesFingerprint: '',
+    syncInFlight: false
   };
 
   const PERM_DEFINITIONS = [
@@ -500,7 +504,10 @@ const App = (() => {
       throw new Error(data.error || 'Vui lòng đăng nhập.');
     }
     if (!res.ok) {
-      throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+      const err = new Error(data.error || `Lỗi HTTP ${res.status}`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
     }
     return data;
   }
@@ -518,7 +525,9 @@ const App = (() => {
       hideLoginScreen();
       if (state.quotations.length > 0 && !state.activeQuote) {
         state.activeQuote = JSON.parse(JSON.stringify(state.quotations[0]));
+        markActiveQuoteClean();
       }
+      state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
       renderAll();
       startNotifPolling();
     } catch (err) {
@@ -576,7 +585,9 @@ const App = (() => {
       await loadBootstrap();
       if (state.quotations.length > 0) {
         state.activeQuote = JSON.parse(JSON.stringify(state.quotations[0]));
+        markActiveQuoteClean();
       }
+      state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
       renderAll();
       startNotifPolling();
       toast(`Xin chào ${state.currentUser.full_name} (${ROLE_LABELS[state.currentUser.role] || state.currentUser.role})!`);
@@ -597,6 +608,8 @@ const App = (() => {
       state.notifications = [];
       state.unreadNotifications = 0;
       state.lastSeenNotifId = 0;
+      state.lastQuotesFingerprint = '';
+      markActiveQuoteClean();
       localStorage.removeItem('kkvn_auth_token');
       showLoginScreen();
       toast('Đã đăng xuất khỏi hệ thống.');
@@ -1506,6 +1519,7 @@ const App = (() => {
     };
 
     recalcActiveQuoteTotals();
+    markActiveQuoteClean();
     updateActiveQuoteBadge();
     showTab(isBasicQuote ? 'print' : 'flow2');
     toast(isBasicQuote
@@ -2032,11 +2046,12 @@ const App = (() => {
     )];
 
     container.innerHTML = `
+      <div id="remoteUpdateBannerHost"></div>
       ${!canEdit ? `
         <div class="alert-box alert-warn" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
           <div>
             ${(q.status === 'approved' || q.status === 'sent') ? `
-              <strong>Báo giá đã ${q.status === 'sent' ? 'gửi khách hàng' : 'được phê duyệt'} (Đã khóa chỉnh sửa):</strong> Hồ sơ <strong>${esc(q.quote_number)}</strong> đã được duyệt nên không thể sửa trực tiếp để đảm bảo tính toàn vẹn dữ liệu. Nếu cần điều chỉnh cho khách hàng, vui lòng tạo <strong>Phiên bản mới (Revision +1)</strong>.
+              <strong>Báo giá đã ${q.status === 'sent' ? 'gửi khách hàng' : 'được phê duyệt'} (Đã khóa chỉnh sửa — kể cả Admin):</strong> Hồ sơ <strong>${esc(q.quote_number)}</strong> đã được chốt chính thức nên toàn bộ biểu mẫu đã bị khóa chỉnh sửa để đảm bảo tính toàn vẹn dữ liệu. Nếu cần điều chỉnh cho khách hàng, vui lòng tạo <strong>Phiên bản mới (Revision +1)</strong>.
             ` : `
               <strong>Chế độ Chỉ xem (Read-only):</strong> Báo giá này do tài khoản <strong>@${esc(q.created_by || 'khác')}</strong> tạo.
               Theo quy định phân quyền, chỉ <strong>người tạo báo giá</strong> hoặc <strong>Admin</strong> mới có quyền chỉnh sửa nội dung.
@@ -2056,22 +2071,28 @@ const App = (() => {
                 Báo Giá Chi Tiết: <span style="color:var(--red)">${esc(q.quote_number)}</span>
               </h2>
               <span class="status-pill status-${esc(q.status)}">${statusLabels[q.status] || q.status}</span>
-              ${q.id ? `<span style="font-size:12px;color:var(--muted)">(ID: #${q.id} · Rev ${String(q.revision || 1).padStart(2, '0')})</span>` : '<span class="tag-optional">Báo giá mới (Chưa lưu)</span>'}
+              ${(q.status === 'approved' || q.status === 'sent') && q.approval_type === 'self_approved'
+                ? '<span class="self-approved-badge">Giám đốc tự duyệt</span>'
+                : ''}
+              ${q.id ? `<span style="font-size:12px;color:var(--muted)">(ID: #${q.id} · Rev ${String(q.revision || 1).padStart(2, '0')} · v${Number(q.edit_version || 1)})</span>` : '<span class="tag-optional">Báo giá mới (Chưa lưu)</span>'}
             </div>
             ${(() => {
         const ppl = resolveQuotePeople(q);
+        const approvalDesc = q.approval_type === 'self_approved'
+          ? `Giám đốc tự duyệt${ppl.approvedBy ? ` · ${esc(ppl.approvedBy)}` : ''}${ppl.approvedAt ? ` lúc ${esc(formatDateTimeVN(ppl.approvedAt))}` : ''}`
+          : `Đã duyệt${ppl.approvedBy ? ` bởi ${esc(ppl.approvedBy)}` : ''}${ppl.approvedAt ? ` lúc ${esc(formatDateTimeVN(ppl.approvedAt))}` : ''}`;
         return `
               <div style="font-size:12.5px; color:var(--muted); margin-top:4px; line-height:1.5;">
                 <div>
                   Khách hàng: <strong>${esc(q.customer_name)}</strong> · Dự án: <strong>${esc(q.project_name || '—')}</strong>
-                  ${q.updated_at ? ` · Cập nhật: <strong>${esc(formatDateTimeVN(q.updated_at))}</strong>` : ''}
+                  ${q.updated_at ? ` · Cập nhật: <strong>${esc(formatDateTimeVN(q.updated_at))}</strong>${q.updated_by_name ? ` (${esc(q.updated_by_name)})` : ''}` : ''}
                 </div>
                 <div style="margin-top:2px;">
                   Người tạo: <strong style="color:#334155">${esc(ppl.creatorName)}</strong>${ppl.creatorHandle && !ppl.creatorName.startsWith('@') ? ` <span style="font-size:11.5px;">(${esc(ppl.creatorHandle)})</span>` : ''}
                   · Người đảm trách (PIC): <strong style="color:var(--navy)">${esc(ppl.picName)}</strong>
                   · Người duyệt: <strong>${esc(ppl.approverName)}</strong>
                   ${(q.status === 'approved' || q.status === 'sent')
-                    ? ` <span style="color:var(--green);font-weight:700;">(Đã duyệt${ppl.approvedBy ? ` bởi ${esc(ppl.approvedBy)}` : ''}${ppl.approvedAt ? ` lúc ${esc(formatDateTimeVN(ppl.approvedAt))}` : ''})</span>`
+                    ? ` <span style="color:var(--green);font-weight:700;">(${approvalDesc})</span>`
                     : ''}
                 </div>
               </div>
@@ -2096,14 +2117,19 @@ const App = (() => {
               <button class="btn btn-primary" onclick="App.saveActiveQuotation()">
                 ${iconSvg('save')} Lưu
               </button>
-              ${(q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
-                <button class="btn" style="background:#f59e0b;color:#fff;border-color:#d97706;" onclick="App.saveAndSubmitForApproval()" title="Lưu báo giá và chuyển sang trạng thái Chờ duyệt">
+              ${!canApprove && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
+                <button class="btn" style="background:#f59e0b;color:#fff;border-color:#d97706;" onclick="App.saveAndSubmitForApproval()" title="Lưu báo giá và gửi yêu cầu phê duyệt lên Giám đốc">
                   ${iconSvg('send')} Gửi Duyệt
+                </button>
+              ` : ''}
+              ${canApprove && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
+                <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()" title="Lưu và tự phê duyệt báo giá chính thức (ghi lịch sử Giám đốc tự duyệt)">
+                  ${iconSvg('checkCircle')} Tự Phê Duyệt
                 </button>
               ` : ''}
             ` : `
               <button class="btn" disabled style="opacity:0.65;cursor:not-allowed;"
-                      title="${(q.status === 'approved' || q.status === 'sent') ? 'Báo giá đã duyệt/gửi KH không được chỉnh sửa trực tiếp' : `Chỉ người tạo (@${esc(q.created_by)}) hoặc Admin mới có quyền chỉnh sửa`}">
+                      title="${(q.status === 'approved' || q.status === 'sent') ? 'Báo giá đã duyệt/gửi KH không được chỉnh sửa trực tiếp (kể cả Admin)' : `Chỉ người tạo (@${esc(q.created_by)}) hoặc Admin mới có quyền chỉnh sửa`}">
                 ${iconSvg('lock')} ${(q.status === 'approved' || q.status === 'sent') ? 'Đã duyệt (Khóa sửa)' : 'Chỉ xem'}
               </button>
             `}
@@ -2112,14 +2138,22 @@ const App = (() => {
                 ${iconSvg('copy')} Tạo Bản Mới (Rev +1)
               </button>
             ` : ''}
-            ${q.id && canApprove && q.status !== 'approved' && q.status !== 'sent' ? `
+            ${q.id && canApprove && q.status === 'pending_approval' ? `
               <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7" onclick="App.changeQuoteStatus(${q.id}, 'approved')">
                 ${iconSvg('checkCircle')} Phê Duyệt Báo Giá
+              </button>
+              <button class="btn btn-danger" onclick="App.changeQuoteStatus(${q.id}, 'rejected')" title="Trả lại báo giá yêu cầu Sales chỉnh sửa">
+                ${iconSvg('x')} Yêu Cầu Sửa
               </button>
             ` : ''}
             ${canUserMarkSent(q) ? `
               <button class="btn" style="background:#2563eb;color:#fff;border-color:#1d4ed8;" onclick="App.changeQuoteStatus(${q.id}, 'sent')" title="Xác nhận báo giá này đã được xuất và gửi cho khách hàng">
                 ${iconSvg('mail')} Đánh dấu Đã gửi KH
+              </button>
+            ` : ''}
+            ${q.id ? `
+              <button class="btn" onclick="App.openQuoteHistoryModal(${q.id})" title="Xem lịch sử chỉnh sửa & phê duyệt của báo giá này">
+                ${iconSvg('clock')} Lịch sử
               </button>
             ` : ''}
             <button class="btn btn-navy" onclick="App.showTab('print')">
@@ -2129,7 +2163,7 @@ const App = (() => {
         </div>
       </div>
 
-
+      <fieldset class="quote-edit-fieldset" ${!canEdit ? 'disabled' : ''}>
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">1. Thông Tin Hành Chính, Khách Hàng & Dự Án</h3>
@@ -3005,25 +3039,42 @@ const App = (() => {
             <textarea rows="2" placeholder="Ghi chú lịch sử thương lượng, chiết khấu, yêu cầu đặc biệt..."
                       oninput="App.updateQField('internal_notes', this.value)">${esc(q.internal_notes || '')}</textarea>
           </label>
+        </div>
+      </div>
+      </fieldset>
 
-          <div class="row" style="margin-top: 14px; justify-content: flex-end;">
-            ${canEdit ? `
-              <button class="btn btn-primary" onclick="App.saveActiveQuotation()">
-                ${iconSvg('save')} Lưu
-              </button>
-              ${(q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
-                <button class="btn" style="background:#f59e0b;color:#fff;border-color:#d97706;" onclick="App.saveAndSubmitForApproval()">
-                  ${iconSvg('send')} Lưu & Gửi Duyệt
-                </button>
-              ` : ''}
-            ` : ''}
-            <button class="btn btn-navy" onclick="App.showTab('print')">
-              ${iconSvg('printer')} In / PDF →
+      <div class="card" style="padding:12px 16px;">
+        <div class="row" style="justify-content: flex-end; gap:8px;">
+          ${canEdit ? `
+            <button class="btn btn-primary" onclick="App.saveActiveQuotation()">
+              ${iconSvg('save')} Lưu
             </button>
-          </div>
+            ${!canApprove && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
+              <button class="btn" style="background:#f59e0b;color:#fff;border-color:#d97706;" onclick="App.saveAndSubmitForApproval()">
+                ${iconSvg('send')} Lưu & Gửi Duyệt
+              </button>
+            ` : ''}
+            ${canApprove && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
+              <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()">
+                ${iconSvg('checkCircle')} Lưu & Tự Phê Duyệt
+              </button>
+            ` : ''}
+          ` : ''}
+          ${q.id && canApprove && q.status === 'pending_approval' ? `
+            <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.changeQuoteStatus(${q.id}, 'approved')">
+              ${iconSvg('checkCircle')} Phê Duyệt Báo Giá
+            </button>
+            <button class="btn btn-danger" onclick="App.changeQuoteStatus(${q.id}, 'rejected')">
+              ${iconSvg('x')} Yêu Cầu Sửa
+            </button>
+          ` : ''}
+          <button class="btn btn-navy" onclick="App.showTab('print')">
+            ${iconSvg('printer')} In / PDF →
+          </button>
         </div>
       </div>
     `;
+    renderRemoteUpdateBanner();
   }
 
 
@@ -4521,6 +4572,7 @@ const App = (() => {
     }
 
     recalcActiveQuoteTotals();
+    markActiveQuoteClean();
     updateActiveQuoteBadge();
     renderFlow2();
     toast('Đã khởi tạo mẫu báo giá mới!');
@@ -4530,9 +4582,99 @@ const App = (() => {
 
   function canUserEditQuote(q) {
     if (!q || !q.id) return true; // New unsaved quotation can be created by anyone
-    if (q.status === 'approved' || q.status === 'sent') return false; // Approved or Sent quotations are locked
+    if (q.status === 'approved' || q.status === 'sent') return false; // Mã 17: Khóa tuyệt đối báo giá đã duyệt/gửi KH (kể cả Admin)
     if (!state.currentUser) return false;
     return state.currentUser.role === 'admin' || q.created_by === state.currentUser.username;
+  }
+
+  function markActiveQuoteClean() {
+    state.activeQuoteDirty = false;
+    state.activeQuoteRemoteUpdate = null;
+  }
+
+  function assertCanEditActiveQuote(markDirty = true) {
+    const q = state.activeQuote;
+    if (!q) return false;
+    if (!canUserEditQuote(q)) {
+      const msg = (q.status === 'approved' || q.status === 'sent')
+        ? `Báo giá ${q.quote_number} đã được duyệt / gửi KH nên đã khóa chỉnh sửa (kể cả Admin). Hãy tạo Bản Mới (Rev +1) nếu muốn điều chỉnh!`
+        : `Chỉ người tạo (@${q.created_by}) hoặc Admin mới có quyền chỉnh sửa báo giá này.`;
+      toast(msg);
+      return false;
+    }
+    if (markDirty) {
+      state.activeQuoteDirty = true;
+    }
+    return true;
+  }
+
+  function guardQuoteEdit(fn) {
+    return function (...args) {
+      if (!assertCanEditActiveQuote(true)) return;
+      return fn.apply(this, args);
+    };
+  }
+
+  function computeQuotesFingerprint(list = []) {
+    return (list || []).map(q =>
+      `${q.id}|${q.status}|${q.edit_version || 1}|${q.updated_at || ''}|${q.total_after_tax || 0}|${q.approved_by || ''}|${q.approval_type || ''}`
+    ).join(';');
+  }
+
+  function renderRemoteUpdateBanner() {
+    const host = document.getElementById('remoteUpdateBannerHost');
+    if (!host) return;
+    const upd = state.activeQuoteRemoteUpdate;
+    const q = state.activeQuote;
+    if (!upd || !q || !q.id) {
+      host.innerHTML = '';
+      return;
+    }
+    host.innerHTML = `
+      <div class="remote-conflict-banner">
+        <div>
+          <strong>${iconSvg('alert')} Báo giá đã được cập nhật bởi ${esc(upd.updated_by_name || 'người dùng khác')}</strong>
+          ${upd.updated_at ? ` lúc <strong>${esc(formatDateTimeVN(upd.updated_at))}</strong>` : ''}
+          (phiên bản mới <strong>v${Number(upd.edit_version || 1)}</strong>). Vui lòng tải lại để tránh ghi đè dữ liệu!
+        </div>
+        <button type="button" class="btn btn-sm btn-navy" onclick="App.loadQuotationById(${q.id})">
+          ↻ Tải lại bản mới nhất
+        </button>
+      </div>
+    `;
+  }
+
+  function handleVersionConflictError(err, quoteId) {
+    const msg = err?.data?.error || err?.message || 'Báo giá đã được cập nhật bởi người dùng khác, vui lòng tải lại';
+    const editorName = err?.data?.updated_by_name || 'người dùng khác';
+    const updatedAt = err?.data?.updated_at ? formatDateTimeVN(err.data.updated_at) : '';
+    state.activeQuoteRemoteUpdate = {
+      updated_by_name: editorName,
+      updated_at: err?.data?.updated_at || '',
+      edit_version: err?.data?.current_version || ''
+    };
+    renderRemoteUpdateBanner();
+    toast(msg);
+    openConfirmModal({
+      title: `${iconSvg('alert')} Cảnh Báo Xung Đột Phiên Bản`,
+      okText: '↻ Tải lại bản mới nhất',
+      isDanger: false,
+      messageHtml: `
+        <div style="font-size:14px;font-weight:700;color:var(--red);margin-bottom:8px;">
+          ${esc(msg)}
+        </div>
+        <div style="font-size:13px;color:#334155;line-height:1.55;">
+          Phiên bản bạn đang mở trên màn hình đã cũ hơn dữ liệu mới nhất trên máy chủ
+          ${updatedAt ? `(cập nhật bởi <strong>${esc(editorName)}</strong> lúc <strong>${esc(updatedAt)}</strong>)` : ''}.
+          <br>Hệ thống đã chặn lưu để tránh ghi đè mất dữ liệu của người khác. Bấm <strong>Tải lại bản mới nhất</strong> để cập nhật màn hình.
+        </div>
+      `,
+      onConfirm: async () => {
+        if (quoteId) {
+          await loadQuotationById(quoteId);
+        }
+      }
+    });
   }
 
   function canUserMarkSent(q) {
@@ -4586,11 +4728,7 @@ const App = (() => {
   }
 
   async function saveActiveQuotation() {
-    if (!state.activeQuote) return;
-    if (!canUserEditQuote(state.activeQuote)) {
-      toast(`Chỉ người tạo (@${state.activeQuote.created_by}) hoặc Admin mới có quyền chỉnh sửa báo giá này.`);
-      return;
-    }
+    if (!assertCanEditActiveQuote(false)) return;
     recalcActiveQuoteTotals();
     const q = state.activeQuote;
     try {
@@ -4598,7 +4736,11 @@ const App = (() => {
       if (q.id) {
         saved = await api(`/api/quotations/${q.id}`, {
           method: 'PUT',
-          body: JSON.stringify(q)
+          body: JSON.stringify({
+            ...q,
+            edit_version: Number(q.edit_version || 1),
+            expected_updated_at: q.updated_at || ''
+          })
         });
       } else {
         saved = await api('/api/quotations', {
@@ -4607,18 +4749,24 @@ const App = (() => {
         });
       }
       state.activeQuote = saved;
+      markActiveQuoteClean();
       await loadBootstrap();
+      state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
       renderFlow2();
       toast(`Đã lưu báo giá ${saved.quote_number} thành công!`);
     } catch (err) {
+      if (err.status === 409 && err.data?.code === 'VERSION_CONFLICT') {
+        handleVersionConflictError(err, q.id);
+        return;
+      }
       toast('Lỗi lưu báo giá: ' + err.message);
     }
   }
 
   function saveAndSubmitForApproval() {
-    if (!state.activeQuote) return;
-    if (!canUserEditQuote(state.activeQuote)) {
-      toast(`Chỉ người tạo (@${state.activeQuote.created_by}) hoặc Admin mới có quyền gửi duyệt báo giá này.`);
+    if (!assertCanEditActiveQuote(false)) return;
+    if (state.permissions.canApproveQuote) {
+      toast('Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức.');
       return;
     }
     recalcActiveQuoteTotals();
@@ -4629,7 +4777,7 @@ const App = (() => {
       okText: `${iconSvg('send')} Xác nhận Gửi duyệt`,
       isDanger: false,
       messageHtml: `
-        Bạn có chắc chắn muốn <strong>Lưu và Gửi duyệt</strong> hồ sơ báo giá này lên Quản lý / Người duyệt không?
+        Bạn có chắc chắn muốn <strong>Lưu và Gửi duyệt</strong> hồ sơ báo giá này lên Giám đốc / Người duyệt không?
         <div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.5;">
           <div>• Số báo giá: <strong style="color:var(--navy)">${esc(q.quote_number)}</strong></div>
           <div>• Khách hàng: <strong>${esc(q.customer_name)}</strong></div>
@@ -4645,7 +4793,12 @@ const App = (() => {
           if (q.id) {
             saved = await api(`/api/quotations/${q.id}`, {
               method: 'PUT',
-              body: JSON.stringify({ ...q, status: 'pending_approval' })
+              body: JSON.stringify({
+                ...q,
+                status: 'pending_approval',
+                edit_version: Number(q.edit_version || 1),
+                expected_updated_at: q.updated_at || ''
+              })
             });
           } else {
             saved = await api('/api/quotations', {
@@ -4654,11 +4807,75 @@ const App = (() => {
             });
           }
           state.activeQuote = saved;
+          markActiveQuoteClean();
           await loadBootstrap();
+          state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
           renderAll();
           toast(`Đã lưu và gửi duyệt báo giá ${saved.quote_number} thành công!`);
         } catch (err) {
+          if (err.status === 409 && err.data?.code === 'VERSION_CONFLICT') {
+            handleVersionConflictError(err, q.id);
+            return;
+          }
           toast('Lỗi gửi duyệt: ' + err.message);
+        }
+      }
+    });
+  }
+
+  function saveAndSelfApproveQuotation() {
+    if (!assertCanEditActiveQuote(false)) return;
+    if (!state.permissions.canApproveQuote) {
+      toast('Tài khoản Sales không có quyền tự phê duyệt báo giá.');
+      return;
+    }
+    recalcActiveQuoteTotals();
+    const q = state.activeQuote;
+    const ppl = resolveQuotePeople(q);
+    openConfirmModal({
+      title: `${iconSvg('checkCircle')} Xác Nhận Lưu & Tự Phê Duyệt Báo Giá`,
+      okText: `${iconSvg('checkCircle')} Xác nhận Tự Phê Duyệt`,
+      isDanger: false,
+      messageHtml: `
+        Bạn có chắc chắn muốn <strong>Lưu và Tự Phê Duyệt chính thức</strong> báo giá này không?
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.55;">
+          <div>• Số báo giá: <strong style="color:var(--navy)">${esc(q.quote_number)}</strong></div>
+          <div>• Khách hàng: <strong>${esc(q.customer_name)}</strong></div>
+          <div>• Người phê duyệt: <strong style="color:#0369a1">${esc(state.currentUser?.full_name || ppl.approverName)} (Giám đốc tự duyệt)</strong></div>
+          <div>• Tổng cộng sau thuế: <strong style="color:var(--green)">${fmtVnd(q.total_after_tax)} VND</strong></div>
+        </div>
+      `,
+      onConfirm: async () => {
+        try {
+          let saved;
+          if (q.id) {
+            saved = await api(`/api/quotations/${q.id}`, {
+              method: 'PUT',
+              body: JSON.stringify({
+                ...q,
+                status: 'approved',
+                edit_version: Number(q.edit_version || 1),
+                expected_updated_at: q.updated_at || ''
+              })
+            });
+          } else {
+            saved = await api('/api/quotations', {
+              method: 'POST',
+              body: JSON.stringify({ ...q, status: 'approved' })
+            });
+          }
+          state.activeQuote = saved;
+          markActiveQuoteClean();
+          await loadBootstrap();
+          state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
+          renderAll();
+          toast(`Đã tự phê duyệt chính thức báo giá ${saved.quote_number} (Giám đốc tự duyệt)!`);
+        } catch (err) {
+          if (err.status === 409 && err.data?.code === 'VERSION_CONFLICT') {
+            handleVersionConflictError(err, q.id);
+            return;
+          }
+          toast('Lỗi phê duyệt: ' + err.message);
         }
       }
     });
@@ -4670,6 +4887,7 @@ const App = (() => {
       const data = await api(`/api/quotations/${id}`);
       state.activeQuote = data;
       state.revisionsList = data.revisions || [];
+      markActiveQuoteClean();
       state.quickAddTargetSecIdx = 0;
       state.selectedGroupItemKeys = [];
       updateActiveQuoteBadge();
@@ -4685,7 +4903,9 @@ const App = (() => {
     try {
       const created = await api(`/api/quotations/${id}/revision`, { method: 'POST' });
       state.activeQuote = created;
+      markActiveQuoteClean();
       await loadBootstrap();
+      state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
       renderFlow2();
       toast(`Đã tạo phiên bản mới: ${created.quote_number}`);
     } catch (err) {
@@ -4701,27 +4921,40 @@ const App = (() => {
     const ppl = resolveQuotePeople(target);
 
     const isApprove = status === 'approved';
+    const isReject = status === 'rejected';
     const isSent = status === 'sent';
+    const isSelfApprove = isApprove && target && (
+      target.created_by === state.currentUser?.username ||
+      target.status === 'draft' ||
+      target.status === 'rejected'
+    );
+
     const title = isApprove
-      ? `${iconSvg('checkCircle')} Xác Nhận Phê Duyệt Báo Giá`
-      : isSent
-        ? `${iconSvg('mail')} Xác Nhận Đã Gửi Báo Giá Cho Khách Hàng`
-        : `${iconSvg('send')} Xác Nhận Gửi Duyệt Báo Giá`;
+      ? (isSelfApprove ? `${iconSvg('checkCircle')} Xác Nhận Tự Phê Duyệt Báo Giá` : `${iconSvg('checkCircle')} Xác Nhận Phê Duyệt Báo Giá`)
+      : isReject
+        ? `${iconSvg('alert')} Xác Nhận Yêu Cầu Chỉnh Sửa`
+        : isSent
+          ? `${iconSvg('mail')} Xác Nhận Đã Gửi Báo Giá Cho Khách Hàng`
+          : `${iconSvg('send')} Xác Nhận Gửi Duyệt Báo Giá`;
     const actionLabel = isApprove
-      ? 'PHÊ DUYỆT'
-      : isSent
-        ? 'ĐÁNH DẤU ĐÃ GỬI KHÁCH HÀNG'
-        : 'GỬI DUYỆT';
+      ? (isSelfApprove ? 'TỰ PHÊ DUYỆT (Giám đốc tự duyệt)' : 'PHÊ DUYỆT')
+      : isReject
+        ? 'TRẢ LẠI YÊU CẦU CHỈNH SỬA'
+        : isSent
+          ? 'ĐÁNH DẤU ĐÃ GỬI KHÁCH HÀNG'
+          : 'GỬI DUYỆT LÊN GIÁM ĐỐC';
     const okText = isApprove
-      ? `${iconSvg('checkCircle')} Xác nhận Phê duyệt`
-      : isSent
-        ? `${iconSvg('mail')} Xác nhận Đã gửi KH`
-        : `${iconSvg('send')} Xác nhận Gửi duyệt`;
+      ? (isSelfApprove ? `${iconSvg('checkCircle')} Xác nhận Tự Phê Duyệt` : `${iconSvg('checkCircle')} Xác nhận Phê duyệt`)
+      : isReject
+        ? `${iconSvg('x')} Xác nhận Yêu cầu sửa`
+        : isSent
+          ? `${iconSvg('mail')} Xác nhận Đã gửi KH`
+          : `${iconSvg('send')} Xác nhận Gửi duyệt`;
 
     openConfirmModal({
       title,
       okText,
-      isDanger: false,
+      isDanger: isReject,
       messageHtml: `
         Bạn có chắc chắn muốn <strong>${actionLabel}</strong> đối với hồ sơ báo giá này không?
         <div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.5;">
@@ -4729,25 +4962,103 @@ const App = (() => {
           <div>• Khách hàng: <strong>${esc(cName)}</strong></div>
           <div>• Người tạo: <strong>${esc(ppl.creatorName)}</strong>${ppl.creatorHandle && !ppl.creatorName.startsWith('@') ? ` (${esc(ppl.creatorHandle)})` : ''}</div>
           <div>• Người đảm trách (PIC): <strong style="color:var(--navy)">${esc(ppl.picName)}</strong></div>
-          <div>• Người duyệt: <strong>${esc(ppl.approverName)}</strong></div>
+          <div>• Người duyệt: <strong>${esc(isApprove ? (state.currentUser?.full_name || ppl.approverName) : ppl.approverName)}</strong>${isSelfApprove ? ' <span class="self-approved-badge">Giám đốc tự duyệt</span>' : ''}</div>
           <div>• Tổng cộng sau thuế: <strong style="color:var(--green)">${esc(totalStr)}</strong></div>
         </div>
       `,
       onConfirm: async () => {
         try {
+          const payload = { status };
+          if (target && target.edit_version !== undefined) {
+            payload.edit_version = Number(target.edit_version || 1);
+          }
           const updated = await api(`/api/quotations/${id}/status`, {
             method: 'POST',
-            body: JSON.stringify({ status })
+            body: JSON.stringify(payload)
           });
-          state.activeQuote = updated;
+          if (state.activeQuote && state.activeQuote.id === updated.id) {
+            state.activeQuote = updated;
+            markActiveQuoteClean();
+          }
           await loadBootstrap();
+          state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
           renderAll();
-          toast(`Đã cập nhật trạng thái báo giá ${updated.quote_number} thành công!`);
+          toast(
+            isSelfApprove
+              ? `Đã tự phê duyệt báo giá ${updated.quote_number} (Giám đốc tự duyệt)!`
+              : `Đã cập nhật trạng thái báo giá ${updated.quote_number} thành công!`
+          );
         } catch (err) {
+          if (err.status === 409 && err.data?.code === 'VERSION_CONFLICT') {
+            handleVersionConflictError(err, id);
+            return;
+          }
           toast('Lỗi: ' + err.message);
         }
       }
     });
+  }
+
+  async function openQuoteHistoryModal(id) {
+    if (!id) return;
+    try {
+      const data = await api(`/api/quotations/${id}`);
+      const logs = data.audit_history || [];
+      const ppl = resolveQuotePeople(data);
+      const actionLabels = {
+        CREATE_QUOTE: 'Tạo báo giá',
+        UPDATE_QUOTE: 'Cập nhật',
+        SUBMIT_APPROVAL: 'Gửi duyệt',
+        APPROVE_QUOTE: 'Phê duyệt',
+        SELF_APPROVE_QUOTE: 'Giám đốc tự duyệt',
+        REJECT_QUOTE: 'Yêu cầu sửa',
+        NEW_REVISION: 'Tạo Revision',
+        STATUS_CHANGE: 'Đổi trạng thái'
+      };
+      const approvalSummary = (data.status === 'approved' || data.status === 'sent')
+        ? (data.approval_type === 'self_approved'
+          ? `<span class="self-approved-badge">Giám đốc tự duyệt</span> <strong>${esc(ppl.approvedBy || '—')}</strong>${ppl.approvedAt ? ` (${esc(formatDateTimeVN(ppl.approvedAt))})` : ''}`
+          : `<strong>${esc(ppl.approvedBy || '—')}</strong>${ppl.approvedAt ? ` (${esc(formatDateTimeVN(ppl.approvedAt))})` : ''}`)
+        : '<span style="color:var(--muted);">Chưa phê duyệt</span>';
+
+      openConfirmModal({
+        title: `${iconSvg('clock')} Lịch Sử Hồ Sơ & Phê Duyệt — ${esc(data.quote_number)}`,
+        okText: 'Đóng',
+        isDanger: false,
+        messageHtml: `
+          <div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12.5px;line-height:1.55;">
+            <div>• Khách hàng: <strong>${esc(data.customer_name)}</strong> · Phiên bản sửa: <strong>v${Number(data.edit_version || 1)}</strong></div>
+            <div>• Người tạo: <strong>${esc(ppl.creatorName)}</strong> · PIC: <strong>${esc(ppl.picName)}</strong></div>
+            <div>• Trạng thái duyệt: ${approvalSummary}</div>
+          </div>
+          <div style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
+            <table class="data-table" style="font-size:12px;margin:0;">
+              <thead>
+                <tr>
+                  <th style="width:115px;">Thời gian</th>
+                  <th style="width:115px;">Người thực hiện</th>
+                  <th style="width:115px;">Hành động</th>
+                  <th>Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${logs.length > 0 ? logs.map(l => `
+                  <tr>
+                    <td style="white-space:nowrap;color:var(--muted);">${esc(formatDateTimeVN(l.created_at))}</td>
+                    <td><strong>${esc(l.full_name || l.username)}</strong></td>
+                    <td><span class="${l.action === 'SELF_APPROVE_QUOTE' ? 'self-approved-badge' : 'tag-included'}">${esc(actionLabels[l.action] || l.action)}</span></td>
+                    <td>${esc(l.details)}</td>
+                  </tr>
+                `).join('') : '<tr><td colspan="4" class="c" style="color:var(--muted);padding:12px;">Chưa có nhật ký chi tiết cho báo giá này.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        `,
+        onConfirm: () => {}
+      });
+    } catch (err) {
+      toast('Không thể tải lịch sử báo giá: ' + err.message);
+    }
   }
 
   // ===========================================================================
@@ -6445,7 +6756,7 @@ const App = (() => {
               </button>
             ` : ''}
             <button class="btn" onclick="App.showTab('flow2')">
-              ${iconSvg('edit')} Chỉnh sửa
+              ${canUserEditQuote(q) ? `${iconSvg('edit')} Chỉnh sửa` : `${iconSvg('eye')} Xem chi tiết`}
             </button>
             ${canUserMarkSent(q) ? `
               <button class="btn" style="background:#2563eb;color:#fff;border-color:#1d4ed8;" onclick="App.changeQuoteStatus(${q.id}, 'sent')">
@@ -6468,18 +6779,28 @@ const App = (() => {
         </div>
 
         <div class="print-quick-opts-bar">
-          <div class="cfg-pill-group">
-            <span class="cfg-pill-label">Hiển thị giá:</span>
-            <button type="button" class="btn btn-sm ${rendered.mode === 'itemized' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('itemized')">Chi tiết</button>
-            <button type="button" class="btn btn-sm ${rendered.mode === 'per_section' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('per_section')">1 giá từng hệ</button>
-            <!-- <button type="button" class="btn btn-sm ${rendered.mode === 'single_total' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('single_total')">1 giá tổng</button> -->
-            <button type="button" class="btn btn-sm ${rendered.mode === 'custom_groups' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuotePriceDisplayMode('custom_groups')">Gộp nhóm</button>
-          </div>
-          <div class="cfg-pill-group">
-            <span class="cfg-pill-label">Thông số:</span>
-            <button type="button" class="btn btn-sm ${rendered.specLevel === 'basic' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuoteSpecDetailLevel('basic')">Cơ bản (Gọn)</button>
-            <button type="button" class="btn btn-sm ${rendered.specLevel === 'detailed' ? 'btn-navy' : ''}" style="padding:2px 8px;font-size:11.5px;" onclick="App.setQuoteSpecDetailLevel('detailed')">Chi tiết (Đầy đủ)</button>
-          </div>
+          ${(() => {
+            const lockedPrintOpts = !canUserEditQuote(q);
+            const disAttr = lockedPrintOpts ? 'disabled style="padding:2px 8px;font-size:11.5px;opacity:0.55;cursor:not-allowed;" title="Báo giá đã duyệt/khóa chỉnh sửa — không thể thay đổi chế độ hiển thị giá hay thông số"' : 'style="padding:2px 8px;font-size:11.5px;"';
+            return `
+              <div class="cfg-pill-group">
+                <span class="cfg-pill-label">Hiển thị giá:</span>
+                <button type="button" class="btn btn-sm ${rendered.mode === 'itemized' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuotePriceDisplayMode('itemized')">Chi tiết</button>
+                <button type="button" class="btn btn-sm ${rendered.mode === 'per_section' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuotePriceDisplayMode('per_section')">1 giá từng hệ</button>
+                <!-- <button type="button" class="btn btn-sm ${rendered.mode === 'single_total' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuotePriceDisplayMode('single_total')">1 giá tổng</button> -->
+                <button type="button" class="btn btn-sm ${rendered.mode === 'custom_groups' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuotePriceDisplayMode('custom_groups')">Gộp nhóm</button>
+              </div>
+              <div class="cfg-pill-group">
+                <span class="cfg-pill-label">Thông số:</span>
+                <button type="button" class="btn btn-sm ${rendered.specLevel === 'basic' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuoteSpecDetailLevel('basic')">Cơ bản (Gọn)</button>
+                <button type="button" class="btn btn-sm ${rendered.specLevel === 'detailed' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuoteSpecDetailLevel('detailed')">Chi tiết (Đầy đủ)</button>
+              </div>
+              ${lockedPrintOpts && (q.status === 'approved' || q.status === 'sent')
+                    ? `<span style="font-size:11.5px;color:#b45309;font-weight:700;">${iconSvg('lock')}Đã duyệt (Khóa nội dung in)</span>`
+                    : ''
+                }
+              `;
+          })()}
         </div>
 
         ${pickerOpen ? `
@@ -7644,9 +7965,14 @@ xmlns="http://www.w3.org/TR/REC-html40">
         : (ppl.approvedBy || '—');
 
       const dtStr = ppl.approvedAt ? formatDateTimeVN(ppl.approvedAt) : '';
+      const selfApprovedLabel = q.approval_type === 'self_approved' ? ' (Giám đốc tự duyệt)' : '';
       const approverTitle = (q.status === 'approved' || q.status === 'sent')
-        ? `Người duyệt: ${displayApproverMain}${ppl.isDiffActualApprover ? ` | Thực duyệt: ${ppl.approvedBy}` : ''}${dtStr ? ` (${dtStr})` : ''}`
+        ? `Người duyệt: ${displayApproverMain}${ppl.isDiffActualApprover ? ` | Thực duyệt: ${ppl.approvedBy}` : ''}${selfApprovedLabel}${dtStr ? ` (${dtStr})` : ''}`
         : `Người duyệt: ${displayApproverMain}`;
+
+      const isSelfOwned = Boolean(state.currentUser && q.created_by === state.currentUser.username);
+      const canSelfApproveRow = canApprove && (q.status === 'draft' || q.status === 'rejected') && (isSelfOwned || state.currentUser?.role === 'admin');
+      const canApprovePendingRow = canApprove && q.status === 'pending_approval';
 
       return `
                 <tr>
@@ -7670,11 +7996,14 @@ xmlns="http://www.w3.org/TR/REC-html40">
                     </div>
                     <div class="q-p-line" title="${esc(approverTitle)}">
                       <span class="q-p-lbl creator">Duyệt:</span>
-                      <span class="q-p-val">${esc(displayApproverMain)}</span>
+                      <span class="q-p-val">${esc(ppl.approvedBy || displayApproverMain)}</span>
                       ${(q.status === 'approved' || q.status === 'sent')
                         ? `<span class="q-p-tick" title="${esc(approverTitle)}">${iconSvg('check', 'width:12px;height:12px;')}</span>`
                         : ''}
                     </div>
+                    <!-- ${(q.status === 'approved' || q.status === 'sent') && q.approval_type === 'self_approved'
+                      ? '<div style="margin-top:2px;"><span class="self-approved-badge">Giám đốc tự duyệt</span></div>'
+                      : ''} -->
                   </td>
                   <td class="c" style="font-size:11.5px;line-height:1.3;padding:6px 6px;">
                     ${(() => {
@@ -7705,11 +8034,15 @@ xmlns="http://www.w3.org/TR/REC-html40">
                       `}
                       <button class="btn btn-icon" onclick="App.openQuoteToTab(${q.id}, 'print')" title="Xem bản in / Xuất PDF">${iconSvg('printer')}</button>
                       <button class="btn btn-icon" onclick="App.createNewRevision(${q.id})" title="Tạo bản mới (+Rev)">${iconSvg('copy')}</button>
-                      ${canEditRow && (q.status === 'draft' || q.status === 'rejected') ? `
-                        <button class="btn btn-icon" style="background:#fef3c7;border-color:#f59e0b;color:#b45309;" onclick="App.changeQuoteStatus(${q.id}, 'pending_approval')" title="Gửi duyệt báo giá này">${iconSvg('send')}</button>
+                      <button class="btn btn-icon" onclick="App.openQuoteHistoryModal(${q.id})" title="Xem lịch sử chỉnh sửa & phê duyệt">${iconSvg('clock')}</button>
+                      ${!canApprove && canEditRow && (q.status === 'draft' || q.status === 'rejected') ? `
+                        <button class="btn btn-icon" style="background:#fef3c7;border-color:#f59e0b;color:#b45309;" onclick="App.changeQuoteStatus(${q.id}, 'pending_approval')" title="Gửi duyệt báo giá cho Giám đốc">${iconSvg('send')}</button>
                       ` : ''}
-                      ${canApprove && q.status !== 'approved' && q.status !== 'sent' ? `
-                        <button class="btn btn-icon btn-primary" onclick="App.changeQuoteStatus(${q.id}, 'approved')" title="Phê duyệt báo giá">${iconSvg('check')}</button>
+                      ${(canApprovePendingRow || canSelfApproveRow) ? `
+                        <button class="btn btn-icon btn-primary" onclick="App.changeQuoteStatus(${q.id}, 'approved')" title="${canSelfApproveRow ? 'Tự phê duyệt báo giá chính thức (Giám đốc tự duyệt)' : 'Phê duyệt báo giá'}">${iconSvg('check')}</button>
+                      ` : ''}
+                      ${canApprovePendingRow ? `
+                        <button class="btn btn-icon btn-danger" onclick="App.changeQuoteStatus(${q.id}, 'rejected')" title="Yêu cầu Sales chỉnh sửa lại">${iconSvg('x')}</button>
                       ` : ''}
                       ${canMarkSentRow ? `
                         <button class="btn btn-icon" style="background:#dbeafe;border-color:#60a5fa;color:#1d4ed8;" onclick="App.changeQuoteStatus(${q.id}, 'sent')" title="Đánh dấu Đã gửi báo giá cho Khách hàng">${iconSvg('mail')}</button>
@@ -9014,26 +9347,88 @@ xmlns="http://www.w3.org/TR/REC-html40">
   }
 
   async function pollNotifications(silent = false) {
-    if (!state.authToken) return;
+    if (!state.authToken || state.syncInFlight) return;
+    state.syncInFlight = true;
     try {
-      const data = await api('/api/notifications');
-      const incoming = data.notifications || [];
-      const newestUnread = incoming.find(n => !n.is_read && n.id > state.lastSeenNotifId);
+      // Mã 19: Đồng bộ định kỳ danh sách báo giá, trạng thái & thông báo mỗi 12 giây (10-15s)
+      const data = await api('/api/sync');
+      const incomingNotifs = data.notifications || [];
+      const newestUnread = incomingNotifs.find(n => !n.is_read && n.id > state.lastSeenNotifId);
       if (newestUnread && !silent && state.lastSeenNotifId > 0) {
         const cleanTitle = String(newestUnread.title || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{FE0F}]/gu, '').trim();
         toast(`Thông báo mới: ${cleanTitle}`);
-        // Tải lại danh sách báo giá nếu có thông báo mới về báo giá
-        loadBootstrap().then(() => {
-          if (state.activeTab === 'quotes') renderQuotesList();
-        }).catch(() => {});
       }
-      if (incoming.length > 0) {
-        state.lastSeenNotifId = Math.max(state.lastSeenNotifId, incoming[0].id);
+      if (incomingNotifs.length > 0) {
+        state.lastSeenNotifId = Math.max(state.lastSeenNotifId, incomingNotifs[0].id);
       }
-      state.notifications = incoming;
-      state.unreadNotifications = Number(data.unread_count || 0);
+      state.notifications = incomingNotifs;
+      state.unreadNotifications = Number(data.unread_notifications || 0);
       renderNotifications();
+
+      const incomingQuotes = data.quotations || [];
+      const nextFp = computeQuotesFingerprint(incomingQuotes);
+      const quotesChanged = nextFp !== state.lastQuotesFingerprint;
+      state.quotations = incomingQuotes;
+      state.lastQuotesFingerprint = nextFp;
+
+      const qBadge = document.getElementById('quotesCountBadge');
+      if (qBadge) qBadge.textContent = String(state.quotations.length);
+
+      if (quotesChanged) {
+        if (state.activeTab === 'quotes') {
+          // Làm mới danh sách Tab 4 mà vẫn giữ nguyên ô tìm kiếm & vị trí con trỏ
+          const activeEl = document.activeElement;
+          const wasSearchFocused = activeEl && activeEl.id === 'quoteSearchInput';
+          const selStart = wasSearchFocused ? activeEl.selectionStart : null;
+          const selEnd = wasSearchFocused ? activeEl.selectionEnd : null;
+          renderQuotesList();
+          if (wasSearchFocused) {
+            const nextInput = document.getElementById('quoteSearchInput');
+            if (nextInput) {
+              nextInput.focus();
+              try {
+                if (selStart !== null && selEnd !== null) nextInput.setSelectionRange(selStart, selEnd);
+              } catch {}
+            }
+          }
+        }
+
+        if (state.activeQuote && state.activeQuote.id) {
+          const remote = incomingQuotes.find(x => x.id === state.activeQuote.id);
+          if (remote) {
+            const verChanged = Number(remote.edit_version || 1) !== Number(state.activeQuote.edit_version || 1);
+            const statusChanged = remote.status !== state.activeQuote.status;
+            if (verChanged || statusChanged) {
+              const isActivelyEditing = state.activeTab === 'flow2' && state.activeQuoteDirty && canUserEditQuote(state.activeQuote);
+              if (isActivelyEditing) {
+                // Mã 18: Giữ nguyên dữ liệu & version cũ của người đang sửa để không ghi đè mất công; hiện banner cảnh báo
+                state.activeQuoteRemoteUpdate = {
+                  updated_by_name: remote.updated_by_name || remote.updated_by || 'người dùng khác',
+                  updated_at: remote.updated_at || '',
+                  edit_version: remote.edit_version,
+                  status: remote.status
+                };
+                renderRemoteUpdateBanner();
+              } else {
+                // Tự đồng bộ trạng thái & nội dung mới nhất cho các phiên đang xem / chưa chỉnh sửa (Mã 19)
+                try {
+                  const fresh = await api(`/api/quotations/${remote.id}`);
+                  state.activeQuote = fresh;
+                  state.revisionsList = fresh.revisions || [];
+                  markActiveQuoteClean();
+                  updateActiveQuoteBadge();
+                  if (state.activeTab === 'flow2') renderFlow2();
+                  if (state.activeTab === 'print') renderPrintView();
+                } catch {}
+              }
+            }
+          }
+        }
+      }
     } catch {}
+    finally {
+      state.syncInFlight = false;
+    }
   }
 
   function startNotifPolling() {
@@ -9042,8 +9437,14 @@ xmlns="http://www.w3.org/TR/REC-html40">
       if (state.authToken && !document.hidden) {
         pollNotifications(false);
       }
-    }, 20000);
+    }, 12000);
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.authToken) {
+      pollNotifications(true);
+    }
+  });
 
   function stopNotifPolling() {
     if (state.notifPollTimer) {
@@ -9118,62 +9519,64 @@ xmlns="http://www.w3.org/TR/REC-html40">
     setF1NoteInstallTrans,
     applyF1NotePreset,
     startDetailedFromF1,
-    updateQField,
-    onSelectApproverUser,
-    onSelectPicUser,
-    updateTermField,
-    updatePaymentLines,
-    updateBankCombined,
-    applyTermsPreset,
-    toggleAutoCalcMgmt,
+    updateQField: guardQuoteEdit(updateQField),
+    onSelectApproverUser: guardQuoteEdit(onSelectApproverUser),
+    onSelectPicUser: guardQuoteEdit(onSelectPicUser),
+    updateTermField: guardQuoteEdit(updateTermField),
+    updatePaymentLines: guardQuoteEdit(updatePaymentLines),
+    updateBankCombined: guardQuoteEdit(updateBankCombined),
+    applyTermsPreset: guardQuoteEdit(applyTermsPreset),
+    toggleAutoCalcMgmt: guardQuoteEdit(toggleAutoCalcMgmt),
     setQuickAddTargetSection,
     setQuickTowerProdLine,
     setQuickTowerModelCode,
     setQuickTowerInsertMode,
-    insertTowerIntoSection,
-    addNewAreaWithTower,
-    setQuotePriceDisplayMode,
-    setQuoteSpecDetailLevel,
+    insertTowerIntoSection: guardQuoteEdit(insertTowerIntoSection),
+    addNewAreaWithTower: guardQuoteEdit(addNewAreaWithTower),
+    setQuotePriceDisplayMode: guardQuoteEdit(setQuotePriceDisplayMode),
+    setQuoteSpecDetailLevel: guardQuoteEdit(setQuoteSpecDetailLevel),
     setCustomGroupNameInput,
     toggleGroupSelectItem,
-    mergeSelectedItemsIntoGroup,
-    ungroupSelectedItems,
-    clearItemMergeGroup,
-    toggleItemIncluded,
-    toggleBundleComponent,
-    applyNote5InstallPreset,
-    syncNote5FromServices,
-    handleMgmtFeeModeChange,
-    onMgmtFeePercentInput,
-    onMgmtFeePercentBlur,
-    setQuickMgmtFeePercent,
+    mergeSelectedItemsIntoGroup: guardQuoteEdit(mergeSelectedItemsIntoGroup),
+    ungroupSelectedItems: guardQuoteEdit(ungroupSelectedItems),
+    clearItemMergeGroup: guardQuoteEdit(clearItemMergeGroup),
+    toggleItemIncluded: guardQuoteEdit(toggleItemIncluded),
+    toggleBundleComponent: guardQuoteEdit(toggleBundleComponent),
+    applyNote5InstallPreset: guardQuoteEdit(applyNote5InstallPreset),
+    syncNote5FromServices: guardQuoteEdit(syncNote5FromServices),
+    handleMgmtFeeModeChange: guardQuoteEdit(handleMgmtFeeModeChange),
+    onMgmtFeePercentInput: guardQuoteEdit(onMgmtFeePercentInput),
+    onMgmtFeePercentBlur: guardQuoteEdit(onMgmtFeePercentBlur),
+    setQuickMgmtFeePercent: guardQuoteEdit(setQuickMgmtFeePercent),
     setQuickAddSelection,
-    quickAddEquipment,
-    updateSectionField,
-    addSection,
-    removeSection,
-    addSystemHeaderItem,
-    resetSectionStt,
-    moveItemInSection,
-    addBlankItem,
-    removeItem,
-    updateItemStt,
-    commitItemStt,
-    convertSystemHeaderToItem,
-    updateItemField,
-    updateItemPriceCalc,
-    handleItemPriceBlur,
-    applyBulkFactorToAll,
-    handleBulkFactorBlur,
-    setQuickBulkFactor,
-    onVatPercentInput,
-    setQuickVatPercent,
-    addSubLine,
-    updateSubLine,
-    removeSubLine,
+    quickAddEquipment: guardQuoteEdit(quickAddEquipment),
+    updateSectionField: guardQuoteEdit(updateSectionField),
+    addSection: guardQuoteEdit(addSection),
+    removeSection: guardQuoteEdit(removeSection),
+    addSystemHeaderItem: guardQuoteEdit(addSystemHeaderItem),
+    resetSectionStt: guardQuoteEdit(resetSectionStt),
+    moveItemInSection: guardQuoteEdit(moveItemInSection),
+    addBlankItem: guardQuoteEdit(addBlankItem),
+    removeItem: guardQuoteEdit(removeItem),
+    updateItemStt: guardQuoteEdit(updateItemStt),
+    commitItemStt: guardQuoteEdit(commitItemStt),
+    convertSystemHeaderToItem: guardQuoteEdit(convertSystemHeaderToItem),
+    updateItemField: guardQuoteEdit(updateItemField),
+    updateItemPriceCalc: guardQuoteEdit(updateItemPriceCalc),
+    handleItemPriceBlur: guardQuoteEdit(handleItemPriceBlur),
+    applyBulkFactorToAll: guardQuoteEdit(applyBulkFactorToAll),
+    handleBulkFactorBlur: guardQuoteEdit(handleBulkFactorBlur),
+    setQuickBulkFactor: guardQuoteEdit(setQuickBulkFactor),
+    onVatPercentInput: guardQuoteEdit(onVatPercentInput),
+    setQuickVatPercent: guardQuoteEdit(setQuickVatPercent),
+    addSubLine: guardQuoteEdit(addSubLine),
+    updateSubLine: guardQuoteEdit(updateSubLine),
+    removeSubLine: guardQuoteEdit(removeSubLine),
     createBlankQuoteTemplate,
     saveActiveQuotation,
     saveAndSubmitForApproval,
+    saveAndSelfApproveQuotation,
+    openQuoteHistoryModal,
     loadQuotationById,
     createNewRevision,
     changeQuoteStatus,

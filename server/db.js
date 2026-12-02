@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const DATA_DIR = process.env.KKVN_DATA_DIR || path.join(__dirname, '..', 'data');
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
@@ -268,6 +268,12 @@ function initDatabase() {
   ensureColumn('users', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('users', 'last_login', 'TEXT');
   ensureColumn('users', 'created_at', 'TEXT');
+
+  // Safe migrations for quotations concurrency & approval history (Mã 18 & Mã 20)
+  ensureColumn('quotations', 'edit_version', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('quotations', 'updated_by', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'updated_by_name', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'approval_type', "TEXT DEFAULT ''");
 
   seedIfEmpty();
 }

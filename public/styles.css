@@ -4407,6 +4407,57 @@ td.q-people-merged {
   margin: 4px 0 6px;
 }
 
+/* Mã 17: Khóa toàn bộ vùng chỉnh sửa khi báo giá đã duyệt / chỉ xem */
+.quote-edit-fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.quote-edit-fieldset:disabled input,
+.quote-edit-fieldset:disabled select,
+.quote-edit-fieldset:disabled textarea {
+  background: #f8fafc !important;
+  color: #334155 !important;
+  opacity: 0.92;
+  cursor: not-allowed;
+}
+
+.quote-edit-fieldset:disabled button {
+  opacity: 0.48 !important;
+  cursor: not-allowed !important;
+  pointer-events: none;
+}
+
+/* Mã 18: Banner cảnh báo khi người khác vừa cập nhật báo giá đang mở */
+.remote-conflict-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1.5px solid #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 13px;
+}
+
+.self-approved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
 @media print {
   @page {
     size: A4 portrait;

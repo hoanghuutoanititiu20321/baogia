@@ -223,6 +223,10 @@ function formatQuoteRow(row, includeCost) {
   return {
     ...row,
     created_by_name: createdByName,
+    edit_version: Number(row.edit_version || 1),
+    updated_by: row.updated_by || '',
+    updated_by_name: row.updated_by_name || '',
+    approval_type: row.approval_type || '',
     mgmt_fee_percent: mgmtFeePct,
     subtotal_cost: includeCost ? row.subtotal_cost : null,
     sections,
@@ -368,6 +372,31 @@ const server = http.createServer(async (req, res) => {
           quotations: rawQuotes.map(q => formatQuoteRow(q, showCost)),
           notifications,
           unread_notifications: unreadNotifs
+        });
+      }
+
+      // --- REALTIME LIGHTWEIGHT SYNC (Mã 19: tự động đồng bộ danh sách & trạng thái 10-15s) ---
+      if (pathname === '/api/sync' && method === 'GET') {
+        let rawQuotes = db.prepare('SELECT * FROM quotations ORDER BY updated_at DESC, id DESC').all();
+        if (!perms.canViewAllQuotes) {
+          rawQuotes = rawQuotes.filter(q =>
+            q.created_by === currentUser.username ||
+            (q.pic_name && q.pic_name.toLowerCase().includes(currentUser.full_name.toLowerCase()))
+          );
+        }
+        const notifications = db.prepare(`
+          SELECT * FROM notifications WHERE recipient_username = ?
+          ORDER BY id DESC LIMIT 40
+        `).all(currentUser.username);
+        const unreadNotifs = db.prepare(`
+          SELECT COUNT(*) as cnt FROM notifications WHERE recipient_username = ? AND is_read = 0
+        `).get(currentUser.username)?.cnt || 0;
+
+        return sendJson(res, 200, {
+          quotations: rawQuotes.map(q => formatQuoteRow(q, showCost)),
+          notifications,
+          unread_notifications: unreadNotifs,
+          server_time: nowVN()
         });
       }
 
@@ -569,14 +598,32 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 403, { error: 'Bạn chỉ được phân quyền xem các báo giá do chính mình phụ trách.' });
         }
         const revisions = db.prepare('SELECT id, quote_number, revision, quote_date, status, total_after_tax, updated_at FROM quotations WHERE base_code = ? ORDER BY revision ASC').all(row.base_code);
+        const auditHistory = db.prepare(`
+          SELECT id, username, full_name, action, details, created_at
+          FROM audit_logs
+          WHERE details LIKE ?
+          ORDER BY id DESC LIMIT 30
+        `).all(`%${row.quote_number}%`);
         return sendJson(res, 200, {
           ...formatQuoteRow(row, showCost),
-          revisions
+          revisions,
+          audit_history: auditHistory
         });
       }
 
       if (pathname === '/api/quotations' && method === 'POST') {
         const body = await readJsonBody(req);
+        const requestedStatus = body.status || 'draft';
+
+        // Mã 20: Phân quyền chuẩn giữa Sales (gửi duyệt) và Quản lý/Giám đốc (tự duyệt)
+        if (requestedStatus === 'approved' && !perms.canApproveQuote) {
+          return sendJson(res, 403, { error: 'Tài khoản Sales không có quyền phê duyệt báo giá. Vui lòng gửi duyệt cho Giám đốc.' });
+        }
+        if (requestedStatus === 'pending_approval' && perms.canApproveQuote) {
+          return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức, không cần gửi yêu cầu phê duyệt.' });
+        }
+
+        const isSelfApprovedOnCreate = requestedStatus === 'approved' && perms.canApproveQuote;
         const rev = Number(body.revision || 1);
         const baseCode = (body.base_code || body.quote_number || `2601-${String(Date.now()).slice(-3)}`).replace(/-\d{2}$/, '');
         const quoteNumber = body.quote_number || `${baseCode}-${String(rev).padStart(2, '0')}`;
@@ -593,6 +640,8 @@ const server = http.createServer(async (req, res) => {
             subtotal_cost, subtotal_base, subtotal_before_tax,
             vat_percent, vat_amount, total_after_tax,
             sections_json, terms_json, internal_notes, created_by,
+            approved_by, approved_at, approval_type,
+            edit_version, updated_by, updated_by_name,
             created_at, updated_at
           ) VALUES (
             ?, ?, ?, ?, ?,
@@ -605,6 +654,8 @@ const server = http.createServer(async (req, res) => {
             ?, ?, ?,
             ?, ?, ?,
             ?, ?, ?, ?,
+            ?, ?, ?,
+            1, ?, ?,
             datetime('now', '+7 hours'), datetime('now', '+7 hours')
           )
         `);
@@ -619,7 +670,7 @@ const server = http.createServer(async (req, res) => {
           body.flow_type || 'detailed',
           body.layout_template || 'tower_bundle',
           body.mgmt_fee_mode || 'separate_to_b',
-          body.status || 'draft',
+          requestedStatus,
           body.customer_name || 'KHÁCH HÀNG MỚI',
           body.customer_address || '',
           body.customer_phone || '',
@@ -649,12 +700,20 @@ const server = http.createServer(async (req, res) => {
             mgmt_fee_percent: Number(body.mgmt_fee_percent ?? body.terms?.mgmt_fee_percent ?? 5)
           }),
           body.internal_notes || '',
-          currentUser.username
+          currentUser.username,
+          isSelfApprovedOnCreate ? currentUser.full_name : null,
+          isSelfApprovedOnCreate ? nowVN() : null,
+          isSelfApprovedOnCreate ? 'self_approved' : '',
+          currentUser.username,
+          currentUser.full_name
         );
 
         const created = db.prepare('SELECT * FROM quotations WHERE id = ?').get(info.lastInsertRowid);
         logAudit(currentUser.username, currentUser.full_name, 'CREATE_QUOTE', `Tạo báo giá ${created.quote_number} - KH: ${created.customer_name}`);
-        if (created.status === 'pending_approval') {
+        if (isSelfApprovedOnCreate) {
+          logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${created.quote_number} (Người duyệt: ${currentUser.full_name})`);
+        } else if (created.status === 'pending_approval') {
+          logAudit(currentUser.username, currentUser.full_name, 'SUBMIT_APPROVAL', `Gửi duyệt báo giá ${created.quote_number} lên Giám đốc`);
           const fmtAmt = Math.round(Number(created.total_after_tax || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
           notifyApprovers(currentUser.username, {
             actor_username: currentUser.username,
@@ -675,10 +734,11 @@ const server = http.createServer(async (req, res) => {
         const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
         if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá' });
 
-        // Rule 1: Approved or Sent quotations are locked and cannot be edited directly
+        // Mã 17: Báo giá đã duyệt hoặc đã gửi KH bị KHÓA CỨNG ở server — chặn mọi sửa đổi, KỂ CẢ ADMIN!
         if (existing.status === 'approved' || existing.status === 'sent') {
           return sendJson(res, 403, {
-            error: `Báo giá ${existing.quote_number} đã được phê duyệt / gửi khách hàng nên đã khóa chỉnh sửa. Vui lòng tạo Phiên bản mới (Revision +1) để điều chỉnh.`
+            code: 'QUOTE_LOCKED',
+            error: `Báo giá ${existing.quote_number} đã được phê duyệt / gửi khách hàng nên đã khóa chỉnh sửa (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1) nếu cần điều chỉnh.`
           });
         }
 
@@ -692,9 +752,42 @@ const server = http.createServer(async (req, res) => {
         }
 
         const body = await readJsonBody(req);
+        const nextStatus = body.status || existing.status;
+
+        // Mã 20: Kiểm tra quyền chuyển trạng thái khi lưu
+        if (nextStatus === 'approved' && !perms.canApproveQuote) {
+          return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
+        }
+        if (nextStatus === 'pending_approval' && perms.canApproveQuote) {
+          return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức, không cần gửi yêu cầu phê duyệt.' });
+        }
+
+        // Mã 18: Optimistic Concurrency Control — kiểm tra version trước khi ghi đè
+        const serverVersion = Number(existing.edit_version || 1);
+        const clientVersion = body.edit_version;
+        const hasVersionMismatch = (clientVersion !== undefined && clientVersion !== null && Number(clientVersion) !== serverVersion);
+        const hasUpdatedAtMismatch = (clientVersion === undefined && body.expected_updated_at && existing.updated_at && String(body.expected_updated_at) !== String(existing.updated_at));
+        if (hasVersionMismatch || hasUpdatedAtMismatch) {
+          const lastEditor = existing.updated_by_name || existing.updated_by || existing.pic_name || 'người dùng khác';
+          return sendJson(res, 409, {
+            code: 'VERSION_CONFLICT',
+            error: `Báo giá đã được cập nhật bởi ${lastEditor}, vui lòng tải lại`,
+            updated_by: existing.updated_by || '',
+            updated_by_name: lastEditor,
+            updated_at: existing.updated_at || '',
+            current_version: serverVersion
+          });
+        }
+
         const subtotalCost = (body.subtotal_cost !== null && body.subtotal_cost !== undefined && showCost)
           ? Number(body.subtotal_cost)
           : existing.subtotal_cost;
+
+        const isApprovingNow = nextStatus === 'approved' && existing.status !== 'approved';
+        const isSelfApproveNow = isApprovingNow && (existing.created_by === currentUser.username || existing.status !== 'pending_approval');
+        const nextApprovedBy = isApprovingNow ? currentUser.full_name : existing.approved_by;
+        const nextApprovedAt = isApprovingNow ? nowVN() : existing.approved_at;
+        const nextApprovalType = isApprovingNow ? (isSelfApproveNow ? 'self_approved' : 'approved') : (existing.approval_type || '');
 
         db.prepare(`
           UPDATE quotations SET
@@ -733,6 +826,12 @@ const server = http.createServer(async (req, res) => {
             sections_json = ?,
             terms_json = ?,
             internal_notes = ?,
+            approved_by = ?,
+            approved_at = ?,
+            approval_type = ?,
+            edit_version = COALESCE(edit_version, 1) + 1,
+            updated_by = ?,
+            updated_by_name = ?,
             updated_at = datetime('now', '+7 hours')
           WHERE id = ?
         `).run(
@@ -744,7 +843,7 @@ const server = http.createServer(async (req, res) => {
           body.flow_type || existing.flow_type,
           body.layout_template || existing.layout_template,
           body.mgmt_fee_mode || existing.mgmt_fee_mode,
-          body.status || existing.status,
+          nextStatus,
           body.customer_name ?? existing.customer_name,
           body.customer_address ?? existing.customer_address,
           body.customer_phone ?? existing.customer_phone,
@@ -774,11 +873,36 @@ const server = http.createServer(async (req, res) => {
             mgmt_fee_percent: Number(body.mgmt_fee_percent ?? body.terms?.mgmt_fee_percent ?? JSON.parse(existing.terms_json || '{}').mgmt_fee_percent ?? 5)
           }),
           body.internal_notes ?? existing.internal_notes,
+          nextApprovedBy,
+          nextApprovedAt,
+          nextApprovalType,
+          currentUser.username,
+          currentUser.full_name,
           id
         );
 
         const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
         logAudit(currentUser.username, currentUser.full_name, 'UPDATE_QUOTE', `Cập nhật báo giá ${updated.quote_number}`);
+        if (isApprovingNow) {
+          if (isSelfApproveNow) {
+            logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
+          } else {
+            logAudit(currentUser.username, currentUser.full_name, 'APPROVE_QUOTE', `Phê duyệt báo giá ${updated.quote_number} của @${updated.created_by} (Người duyệt: ${currentUser.full_name})`);
+          }
+        } else if (nextStatus === 'pending_approval' && existing.status !== 'pending_approval') {
+          logAudit(currentUser.username, currentUser.full_name, 'SUBMIT_APPROVAL', `Gửi duyệt báo giá ${updated.quote_number} lên Giám đốc`);
+          const fmtAmt = Math.round(Number(updated.total_after_tax || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+          notifyApprovers(currentUser.username, {
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'pending_approval',
+            title: `Yêu cầu duyệt báo giá ${updated.quote_number}`,
+            message: `${currentUser.full_name} gửi duyệt báo giá cho KH ${updated.customer_name} (${fmtAmt} đ).`,
+            quote_id: updated.id,
+            quote_number: updated.quote_number,
+            target_tab: 'flow2'
+          });
+        }
         return sendJson(res, 200, formatQuoteRow(updated, showCost));
       }
 
@@ -816,6 +940,7 @@ const server = http.createServer(async (req, res) => {
             subtotal_cost, subtotal_base, subtotal_before_tax,
             vat_percent, vat_amount, total_after_tax,
             sections_json, terms_json, internal_notes, created_by,
+            edit_version, updated_by, updated_by_name, approval_type,
             created_at, updated_at
           ) VALUES (
             ?, ?, ?, ?, ?,
@@ -828,6 +953,7 @@ const server = http.createServer(async (req, res) => {
             ?, ?, ?,
             ?, ?, ?,
             ?, ?, ?, ?,
+            1, ?, ?, '',
             datetime('now', '+7 hours'), datetime('now', '+7 hours')
           )
         `).run(
@@ -842,7 +968,9 @@ const server = http.createServer(async (req, res) => {
           orig.vat_percent, orig.vat_amount, orig.total_after_tax,
           orig.sections_json, orig.terms_json,
           `Phiên bản mới (${nextQuoteNumber}) tạo từ ${orig.quote_number}. ${orig.internal_notes || ''}`,
-          currentUser.username
+          currentUser.username,
+          currentUser.username,
+          currentUser.full_name
         );
 
         const created = db.prepare('SELECT * FROM quotations WHERE id = ?').get(info.lastInsertRowid);
@@ -872,15 +1000,46 @@ const server = http.createServer(async (req, res) => {
         const body = await readJsonBody(req);
         const nextStatus = body.status;
 
+        // Mã 17: Báo giá đã gửi KH hoặc đã duyệt bị khóa cứng (chỉ cho phép approved -> sent), kể cả Admin!
+        if (existing.status === 'sent') {
+          return sendJson(res, 403, {
+            code: 'QUOTE_LOCKED',
+            error: `Báo giá ${existing.quote_number} đã gửi khách hàng nên đã khóa hoàn toàn (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1).`
+          });
+        }
+        if (existing.status === 'approved' && nextStatus !== 'sent') {
+          return sendJson(res, 403, {
+            code: 'QUOTE_LOCKED',
+            error: `Báo giá ${existing.quote_number} đã được phê duyệt nên đã khóa chỉnh sửa (kể cả Admin). Chỉ có thể đánh dấu Đã gửi KH hoặc tạo Phiên bản mới (Revision +1).`
+          });
+        }
+
+        // Mã 18: Kiểm tra version nếu client truyền lên
+        const serverVersion = Number(existing.edit_version || 1);
+        if (body.edit_version !== undefined && body.edit_version !== null && Number(body.edit_version) !== serverVersion) {
+          const lastEditor = existing.updated_by_name || existing.updated_by || existing.pic_name || 'người dùng khác';
+          return sendJson(res, 409, {
+            code: 'VERSION_CONFLICT',
+            error: `Báo giá đã được cập nhật bởi ${lastEditor}, vui lòng tải lại`,
+            updated_by: existing.updated_by || '',
+            updated_by_name: lastEditor,
+            updated_at: existing.updated_at || '',
+            current_version: serverVersion
+          });
+        }
+
+        // Mã 20: Phân quyền rõ giữa Sales (gửi duyệt) và Quản lý/Giám đốc (tự duyệt hoặc duyệt của Sales)
         if ((nextStatus === 'approved' || nextStatus === 'rejected') && !perms.canApproveQuote) {
           return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
         }
 
         if (nextStatus === 'pending_approval') {
+          if (perms.canApproveQuote) {
+            return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức, không cần gửi yêu cầu phê duyệt.' });
+          }
           const isCreator = existing.created_by === currentUser.username;
-          const isAdmin = currentUser.role === 'admin';
-          if (!isCreator && !isAdmin) {
-            return sendJson(res, 403, { error: `Chỉ người tạo báo giá (@${existing.created_by}) hoặc Admin mới có quyền gửi duyệt báo giá này.` });
+          if (!isCreator) {
+            return sendJson(res, 403, { error: `Chỉ người tạo báo giá (@${existing.created_by}) mới có quyền gửi duyệt báo giá này.` });
           }
         }
 
@@ -896,16 +1055,37 @@ const server = http.createServer(async (req, res) => {
         }
 
         const isApproving = nextStatus === 'approved';
+        const isSelfApprove = isApproving && (existing.created_by === currentUser.username || existing.status === 'draft' || existing.status === 'rejected');
         const keepApprovedInfo = nextStatus === 'sent';
         const approvedBy = isApproving ? currentUser.full_name : (keepApprovedInfo ? existing.approved_by : null);
         const approvedAt = isApproving ? nowVN() : (keepApprovedInfo ? existing.approved_at : null);
+        const approvalType = isApproving
+          ? (isSelfApprove ? 'self_approved' : 'approved')
+          : (keepApprovedInfo ? (existing.approval_type || '') : '');
+
         db.prepare(`
           UPDATE quotations
-          SET status = ?, approved_by = ?, approved_at = ?, updated_at = datetime('now', '+7 hours')
+          SET status = ?, approved_by = ?, approved_at = ?, approval_type = ?,
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?, updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
           WHERE id = ?
-        `).run(nextStatus, approvedBy, approvedAt, id);
+        `).run(nextStatus, approvedBy, approvedAt, approvalType, currentUser.username, currentUser.full_name, id);
         const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
-        logAudit(currentUser.username, currentUser.full_name, 'STATUS_CHANGE', `Chuyển trạng thái báo giá ${updated.quote_number} -> ${nextStatus}`);
+
+        if (isApproving) {
+          if (isSelfApprove) {
+            logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
+          } else {
+            logAudit(currentUser.username, currentUser.full_name, 'APPROVE_QUOTE', `Phê duyệt báo giá ${updated.quote_number} của @${updated.created_by} (Người duyệt: ${currentUser.full_name})`);
+          }
+        } else if (nextStatus === 'pending_approval') {
+          logAudit(currentUser.username, currentUser.full_name, 'SUBMIT_APPROVAL', `Gửi duyệt báo giá ${updated.quote_number} lên Giám đốc`);
+        } else if (nextStatus === 'rejected') {
+          logAudit(currentUser.username, currentUser.full_name, 'REJECT_QUOTE', `Yêu cầu chỉnh sửa báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
+        } else {
+          logAudit(currentUser.username, currentUser.full_name, 'STATUS_CHANGE', `Chuyển trạng thái báo giá ${updated.quote_number} -> ${nextStatus}`);
+        }
 
         // Gửi thông báo tự động theo trạng thái phê duyệt báo giá
         const fmtAmt = Math.round(Number(updated.total_after_tax || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
