@@ -23,6 +23,7 @@ const {
 const { parseCatalogExcelFile, buildCatalogExcelBuffer } = require('./excel');
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || undefined;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 const MIME_TYPES = {
@@ -30,6 +31,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -37,9 +39,59 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
+const SECURITY_HEADERS = {
+  'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'no-referrer'
+};
+
+// Bảo vệ chống dò mật khẩu đăng nhập (tối đa 8 lần sai / 15 phút theo IP thật)
+const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILS = 8;
+const loginFailMap = new Map();
+
+function getClientIp(req) {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (cfIp) return String(cfIp).trim();
+  const xff = req.headers['x-forwarded-for'];
+  if (xff) return String(xff).split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function checkLoginRateLimit(ip) {
+  const now = Date.now();
+  const rec = loginFailMap.get(ip);
+  if (!rec) return { blocked: false };
+  if (now - rec.firstAt > LOGIN_ATTEMPT_WINDOW_MS) {
+    loginFailMap.delete(ip);
+    return { blocked: false };
+  }
+  if (rec.count >= LOGIN_MAX_FAILS) {
+    const remainMin = Math.max(1, Math.ceil((LOGIN_ATTEMPT_WINDOW_MS - (now - rec.firstAt)) / 60000));
+    return { blocked: true, remainMin };
+  }
+  return { blocked: false };
+}
+
+function recordLoginFailure(ip) {
+  const now = Date.now();
+  const rec = loginFailMap.get(ip);
+  if (!rec || now - rec.firstAt > LOGIN_ATTEMPT_WINDOW_MS) {
+    loginFailMap.set(ip, { count: 1, firstAt: now });
+  } else {
+    rec.count += 1;
+  }
+}
+
+function clearLoginFailure(ip) {
+  loginFailMap.delete(ip);
+}
+
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store'
   });
@@ -188,6 +240,14 @@ const server = http.createServer(async (req, res) => {
     // PUBLIC AUTH ROUTES (No token required)
     // =========================================================================
     if (pathname === '/api/auth/login' && method === 'POST') {
+      const clientIp = getClientIp(req);
+      const rl = checkLoginRateLimit(clientIp);
+      if (rl.blocked) {
+        return sendJson(res, 429, {
+          error: `Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ${rl.remainMin} phút.`
+        });
+      }
+
       const body = await readJsonBody(req);
       const username = String(body.username || '').trim();
       const password = String(body.password || '');
@@ -198,6 +258,7 @@ const server = http.createServer(async (req, res) => {
 
       const userRow = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
       if (!userRow) {
+        recordLoginFailure(clientIp);
         return sendJson(res, 401, { error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' });
       }
 
@@ -206,8 +267,11 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (!verifyPassword(password, userRow.password_hash)) {
+        recordLoginFailure(clientIp);
         return sendJson(res, 401, { error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' });
       }
+
+      clearLoginFailure(clientIp);
 
       const token = crypto.randomBytes(32).toString('hex');
       db.prepare(`
@@ -1069,6 +1133,7 @@ const server = http.createServer(async (req, res) => {
         const instruments = db.prepare("SELECT * FROM equipment_catalog WHERE category = 'instrument' ORDER BY id ASC").all();
         const xlsxBuf = buildCatalogExcelBuffer(models, instruments);
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           'Content-Disposition': 'attachment; filename="Data_bao_gia_Kyowa_Kako.xlsx"'
         });
@@ -1088,7 +1153,7 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
       const ext = path.extname(filePath).toLowerCase();
       const mime = MIME_TYPES[ext] || 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': mime });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': mime });
       fs.createReadStream(filePath).pipe(res);
       return;
     }
@@ -1100,6 +1165,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Kyowa Kako Quotation App running at http://localhost:${PORT}`);
-});
+if (HOST) {
+  server.listen(PORT, HOST, () => {
+    console.log(`Kyowa Kako Quotation App running at http://${HOST}:${PORT}`);
+  });
+} else {
+  server.listen(PORT, () => {
+    console.log(`Kyowa Kako Quotation App running at http://localhost:${PORT}`);
+  });
+}
