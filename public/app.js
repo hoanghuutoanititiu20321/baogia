@@ -4834,13 +4834,14 @@ const App = (() => {
     return state.currentUser.role === 'admin' || q.created_by === state.currentUser.username;
   }
 
-  // Mã 24: Khi Chờ duyệt, chỉ cho phép Rút về Đang soạn (người lập hoặc Admin)
+  // Mã 24: Khi Chờ duyệt, CHỈ người lập báo giá (Sales đã gửi duyệt) mới có quyền Rút về Đang soạn
+  // (Giám đốc / Admin đã có nút Phê duyệt & Yêu cầu sửa)
   function canUserWithdrawQuote(q) {
     if (!q || !q.id) return false;
     if (Number(q.is_deleted || 0) === 1) return false;
     if (q.status !== 'pending_approval') return false;
     if (!state.currentUser) return false;
-    return q.created_by === state.currentUser.username || state.currentUser.role === 'admin';
+    return q.created_by === state.currentUser.username;
   }
 
   function markActiveQuoteClean() {
@@ -5521,7 +5522,7 @@ const App = (() => {
     const target = state.quotations.find(q => q.id === id) || (state.activeQuote?.id === id ? state.activeQuote : null);
     if (!target) return;
     if (!canUserWithdrawQuote(target)) {
-      toast('Chỉ người lập báo giá hoặc Quản trị viên mới có thể Rút về Đang soạn khi báo giá đang Chờ duyệt.');
+      toast('Chỉ người lập báo giá đã gửi duyệt mới có thể Rút về Đang soạn. Giám đốc / Admin vui lòng dùng Phê duyệt hoặc Yêu cầu sửa.');
       return;
     }
     const ppl = resolveQuotePeople(target);

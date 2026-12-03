@@ -1539,9 +1539,8 @@ const server = http.createServer(async (req, res) => {
           });
         }
         const isCreator = existing.created_by === currentUser.username;
-        const isAdmin = currentUser.role === 'admin';
-        if (!isCreator && !isAdmin && !perms.canApproveQuote) {
-          return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) hoặc Quản trị viên mới có quyền Rút về Đang soạn.` });
+        if (!isCreator) {
+          return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) mới có quyền Rút về Đang soạn. Giám đốc / Admin vui lòng dùng Phê duyệt hoặc Yêu cầu sửa.` });
         }
 
         const body = await readJsonBody(req).catch(() => ({}));
@@ -1663,9 +1662,8 @@ const server = http.createServer(async (req, res) => {
 
         if (nextStatus === 'draft' && existing.status === 'pending_approval') {
           const isCreator = existing.created_by === currentUser.username;
-          const isAdmin = currentUser.role === 'admin';
-          if (!isCreator && !isAdmin && !perms.canApproveQuote) {
-            return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) hoặc Quản trị viên mới có quyền Rút về Đang soạn.` });
+          if (!isCreator) {
+            return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) mới có quyền Rút về Đang soạn. Giám đốc / Admin vui lòng dùng Phê duyệt hoặc Yêu cầu sửa.` });
           }
         }
 
