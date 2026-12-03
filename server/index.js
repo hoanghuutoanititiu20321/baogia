@@ -308,12 +308,29 @@ function getQuoteWriteBlock(row, options = {}) {
         error: `Báo giá ${row.quote_number} đã được phê duyệt nên đã khóa chỉnh sửa (kể cả Admin). Chỉ có thể đánh dấu Đã gửi KH, Hủy (kèm lý do), hoặc tạo Phiên bản mới (Revision +1).`
       };
     }
-  } else if (row.status === 'approved' || row.status === 'sent') {
-    return {
-      status: 403,
-      code: 'QUOTE_LOCKED',
-      error: `Báo giá ${row.quote_number} đã được phê duyệt / gửi khách hàng nên đã khóa chỉnh sửa (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1) nếu cần điều chỉnh.`
-    };
+    if (row.status === 'pending_approval' && !['approved', 'rejected', 'draft'].includes(options.nextStatus)) {
+      return {
+        status: 403,
+        code: 'QUOTE_PENDING_LOCKED',
+        error: `Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn`
+      };
+    }
+  } else {
+    if (row.status === 'pending_approval') {
+      // Mã 24: Khi Chờ duyệt, server từ chối mọi thao tác sửa/thêm/xóa nội dung (kể cả Admin)
+      return {
+        status: 403,
+        code: 'QUOTE_PENDING_LOCKED',
+        error: `Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn`
+      };
+    }
+    if (row.status === 'approved' || row.status === 'sent') {
+      return {
+        status: 403,
+        code: 'QUOTE_LOCKED',
+        error: `Báo giá ${row.quote_number} đã được phê duyệt / gửi khách hàng nên đã khóa chỉnh sửa (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1) nếu cần điều chỉnh.`
+      };
+    }
   }
   return null;
 }
@@ -1506,6 +1523,87 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 201, formatQuoteRow(created, showCost));
       }
 
+      // Mã 24: RÚT BÁO GIÁ TỪ "CHỜ DUYỆT" VỀ "ĐANG SOẠN" (GHI LỊCH SỬ & THÔNG BÁO GIÁM ĐỐC)
+      const withdrawMatch = pathname.match(/^\/api\/quotations\/(\d+)\/withdraw$/);
+      if (withdrawMatch && method === 'POST') {
+        const id = Number(withdrawMatch[1]);
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+        if (Number(existing.is_deleted || 0) === 1) {
+          const blk = getQuoteWriteBlock(existing);
+          return sendJson(res, blk.status, { ...blk, quote: formatQuoteRow(existing, showCost) });
+        }
+        if (existing.status !== 'pending_approval') {
+          return sendJson(res, 400, {
+            error: `Chỉ báo giá đang ở trạng thái "Chờ duyệt" mới có thể Rút về Đang soạn (hiện tại: ${existing.status}).`
+          });
+        }
+        const isCreator = existing.created_by === currentUser.username;
+        const isAdmin = currentUser.role === 'admin';
+        if (!isCreator && !isAdmin && !perms.canApproveQuote) {
+          return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) hoặc Quản trị viên mới có quyền Rút về Đang soạn.` });
+        }
+
+        const body = await readJsonBody(req).catch(() => ({}));
+        const serverVersion = Number(existing.edit_version || 1);
+        if (body.edit_version !== undefined && body.edit_version !== null && Number(body.edit_version) !== serverVersion) {
+          const lastEditor = existing.updated_by_name || existing.updated_by || existing.pic_name || 'người dùng khác';
+          return sendJson(res, 409, {
+            code: 'VERSION_CONFLICT',
+            error: `Báo giá đã được cập nhật bởi ${lastEditor}, vui lòng tải lại`,
+            updated_by: existing.updated_by || '',
+            updated_by_name: lastEditor,
+            updated_at: existing.updated_at || '',
+            current_version: serverVersion
+          });
+        }
+
+        const withdrawnAt = nowVN();
+        db.prepare(`
+          UPDATE quotations
+          SET status = 'draft',
+              approved_by = NULL,
+              approved_at = NULL,
+              approval_type = '',
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?,
+              updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
+          WHERE id = ?
+        `).run(currentUser.username, currentUser.full_name, id);
+
+        const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'WITHDRAW_APPROVAL',
+          `Rút báo giá ${updated.quote_number} từ Chờ duyệt về Đang soạn để chỉnh sửa (Người thực hiện: ${currentUser.full_name} lúc ${withdrawnAt})`
+        );
+
+        notifyApprovers(currentUser.username, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'withdrawn',
+          title: `Rút báo giá ${updated.quote_number} về Đang soạn`,
+          message: `${currentUser.full_name} đã rút báo giá ${updated.quote_number} (KH: ${updated.customer_name}) từ Chờ duyệt về Đang soạn để chỉnh sửa lại.`,
+          quote_id: updated.id,
+          quote_number: updated.quote_number,
+          target_tab: 'flow2'
+        });
+        notifyQuoteStakeholders(updated, currentUser, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'withdrawn',
+          title: `Báo giá ${updated.quote_number} đã rút về Đang soạn`,
+          message: `${currentUser.full_name} đã rút báo giá ${updated.quote_number} (KH: ${updated.customer_name}) từ Chờ duyệt về Đang soạn lúc ${withdrawnAt}.`,
+          quote_id: updated.id,
+          quote_number: updated.quote_number,
+          target_tab: 'flow2'
+        });
+
+        return sendJson(res, 200, { success: true, quote: formatQuoteRow(updated, showCost) });
+      }
+
       const statusMatch = pathname.match(/^\/api\/quotations\/(\d+)\/status$/);
       if (statusMatch && method === 'POST') {
         const id = Number(statusMatch[1]);
@@ -1563,6 +1661,14 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        if (nextStatus === 'draft' && existing.status === 'pending_approval') {
+          const isCreator = existing.created_by === currentUser.username;
+          const isAdmin = currentUser.role === 'admin';
+          if (!isCreator && !isAdmin && !perms.canApproveQuote) {
+            return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) hoặc Quản trị viên mới có quyền Rút về Đang soạn.` });
+          }
+        }
+
         if (nextStatus === 'sent') {
           if (existing.status !== 'approved') {
             return sendJson(res, 400, { error: 'Chỉ báo giá chính thức Đã duyệt mới có thể đánh dấu Đã gửi KH.' });
@@ -1610,6 +1716,8 @@ const server = http.createServer(async (req, res) => {
           logAudit(currentUser.username, currentUser.full_name, 'SUBMIT_APPROVAL', `Gửi duyệt báo giá ${updated.quote_number} lên Giám đốc`);
         } else if (nextStatus === 'rejected') {
           logAudit(currentUser.username, currentUser.full_name, 'REJECT_QUOTE', `Yêu cầu chỉnh sửa báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
+        } else if (nextStatus === 'draft' && existing.status === 'pending_approval') {
+          logAudit(currentUser.username, currentUser.full_name, 'WITHDRAW_APPROVAL', `Rút báo giá ${updated.quote_number} từ Chờ duyệt về Đang soạn để chỉnh sửa (Người thực hiện: ${currentUser.full_name})`);
         } else if (isMarkingSent) {
           logAudit(currentUser.username, currentUser.full_name, 'MARK_SENT_QUOTE', `Đánh dấu Đã gửi KH báo giá ${updated.quote_number} (Ngày gửi: ${sentDate}, Cách gửi: ${sentMethod}, Người xác nhận: ${currentUser.full_name})`);
         } else {
@@ -1657,6 +1765,17 @@ const server = http.createServer(async (req, res) => {
               target_tab: 'flow2'
             });
           }
+        } else if (nextStatus === 'draft' && existing.status === 'pending_approval') {
+          notifyApprovers(currentUser.username, {
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'withdrawn',
+            title: `Rút báo giá ${updated.quote_number} về Đang soạn`,
+            message: `${currentUser.full_name} đã rút báo giá ${updated.quote_number} (KH: ${updated.customer_name}) từ Chờ duyệt về Đang soạn để chỉnh sửa lại.`,
+            quote_id: updated.id,
+            quote_number: updated.quote_number,
+            target_tab: 'flow2'
+          });
         } else if (nextStatus === 'sent') {
           notifyApprovers(currentUser.username, {
             actor_username: currentUser.username,
@@ -1853,7 +1972,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // =========================================================================
-    // STATIC FILES
+    // STATIC FILES (Tự chống cache Cloudflare & trình duyệt cho HTML/JS/CSS)
     // =========================================================================
     let relPath = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
     const safePath = path.normalize(relPath).replace(/^(\.\.[\/\\])+/, '');
@@ -1862,7 +1981,37 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
       const ext = path.extname(filePath).toLowerCase();
       const mime = MIME_TYPES[ext] || 'application/octet-stream';
-      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': mime });
+
+      // Riêng index.html: tự động gắn ?v=<mtime> vào /styles.css & /app.js và tắt cache để nhận code mới ngay khi F5
+      if (path.basename(filePath).toLowerCase() === 'index.html') {
+        const cssPath = path.join(PUBLIC_DIR, 'styles.css');
+        const jsPath = path.join(PUBLIC_DIR, 'app.js');
+        const cssVer = fs.existsSync(cssPath) ? Math.floor(fs.statSync(cssPath).mtimeMs) : Date.now();
+        const jsVer = fs.existsSync(jsPath) ? Math.floor(fs.statSync(jsPath).mtimeMs) : Date.now();
+        const html = fs.readFileSync(filePath, 'utf-8')
+          .replace('href="/styles.css"', `href="/styles.css?v=${cssVer}"`)
+          .replace('src="/app.js"', `src="/app.js?v=${jsVer}"`);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': mime,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0'
+        });
+        return res.end(html);
+      }
+
+      const isAppBundle = (safePath === '\\app.js' || safePath === '/app.js' || safePath === 'app.js' ||
+        safePath === '\\styles.css' || safePath === '/styles.css' || safePath === 'styles.css');
+      const cacheHeaders = isAppBundle
+        ? {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
+        : { 'Cache-Control': 'public, max-age=86400' };
+
+      res.writeHead(200, { ...SECURITY_HEADERS, ...cacheHeaders, 'Content-Type': mime });
       fs.createReadStream(filePath).pipe(res);
       return;
     }

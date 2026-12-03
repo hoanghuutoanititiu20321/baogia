@@ -2018,6 +2018,8 @@ const App = (() => {
     const isDeleted = Number(q.is_deleted || 0) === 1;
     const isCancelled = q.status === 'cancelled';
     const isSuperseded = q.status === 'superseded';
+    const isPendingApproval = q.status === 'pending_approval';
+    const canWithdraw = canUserWithdrawQuote(q);
     const canSendBasic = canUserSendBasicQuote(q);
     const canMarkSentOfficial = canUserMarkSent(q);
     const canCancel = canUserCancelQuote(q);
@@ -2062,6 +2064,9 @@ const App = (() => {
               <strong>Báo giá đã bị hủy hiệu lực:</strong> Hồ sơ <strong>${esc(q.quote_number)}</strong> đã bị hủy bởi <strong>${esc(q.cancelled_by_name || q.cancelled_by || 'Quản trị viên')}</strong>${q.cancelled_at ? ` lúc <strong>${esc(formatDateTimeVN(q.cancelled_at))}</strong>` : ''}${q.cancelled_reason ? ` — Lý do: <strong>${esc(q.cancelled_reason)}</strong>` : ''}. Mọi thao tác chỉnh sửa và In/PDF đều bị chặn.
             ` : isSuperseded ? `
               <strong>Báo giá Đã thay thế (Chỉ đọc):</strong> Hồ sơ <strong>${esc(q.quote_number)}</strong> đã được thay thế bởi phiên bản mới hơn (Rev mới) nên ở chế độ chỉ đọc.
+            ` : isPendingApproval ? `
+              <strong>Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn</strong>
+              <div style="font-size:12.5px;margin-top:3px;color:#78350f;">Mọi thao tác thêm, sửa, xóa hạng mục và Lưu đều tạm khóa trong lúc Chờ duyệt để đảm bảo Giám đốc duyệt đúng phiên bản đã xem.</div>
             ` : (q.status === 'approved' || q.status === 'sent') ? `
               <strong>Báo giá đã ${q.status === 'sent' ? 'gửi khách hàng' : 'được phê duyệt'} (Đã khóa chỉnh sửa — kể cả Admin):</strong> Hồ sơ <strong>${esc(q.quote_number)}</strong> đã được chốt nên toàn bộ biểu mẫu đã bị khóa chỉnh sửa. Nếu cần điều chỉnh, vui lòng tạo <strong>Phiên bản mới (Revision +1)</strong>.
             ` : `
@@ -2073,11 +2078,15 @@ const App = (() => {
             <button class="btn btn-sm btn-primary" onclick="App.restoreQuote(${q.id})">
               ↺ Khôi phục báo giá
             </button>
-          ` : (q.id && !isDeleted ? `
+          ` : (canWithdraw ? `
+            <button class="btn btn-sm" style="background:#f59e0b;color:#fff;border-color:#d97706;white-space:nowrap;" onclick="App.withdrawQuoteFromApproval(${q.id})">
+              ↺ Rút về Đang soạn
+            </button>
+          ` : (q.id && !isDeleted && !isPendingApproval ? `
             <button class="btn btn-sm btn-navy" onclick="App.createNewRevision(${q.id})">
               ${iconSvg('copy')} Tạo Bản Mới (Rev +1)
             </button>
-          ` : '')}
+          ` : ''))}
         </div>
       ` : ''}
 
@@ -2155,16 +2164,21 @@ const App = (() => {
               ` : ''}
             ` : `
               <button class="btn" disabled style="opacity:0.65;cursor:not-allowed;"
-                      title="${isDeleted ? 'Báo giá đã bị xóa' : isCancelled ? 'Báo giá đã bị hủy' : isSuperseded ? 'Báo giá đã bị thay thế (chỉ đọc)' : (q.status === 'approved' || q.status === 'sent') ? 'Báo giá đã duyệt/gửi KH không được chỉnh sửa trực tiếp (kể cả Admin)' : `Chỉ người tạo (@${esc(q.created_by)}) hoặc Admin mới có quyền chỉnh sửa`}">
-                ${iconSvg('lock')} ${isDeleted ? 'Đã xóa' : isCancelled ? 'Đã hủy' : isSuperseded ? 'Đã thay thế' : (q.status === 'approved' || q.status === 'sent') ? 'Khóa sửa' : 'Chỉ xem'}
+                      title="${isDeleted ? 'Báo giá đã bị xóa' : isCancelled ? 'Báo giá đã bị hủy' : isSuperseded ? 'Báo giá đã bị thay thế (chỉ đọc)' : isPendingApproval ? 'Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn' : (q.status === 'approved' || q.status === 'sent') ? 'Báo giá đã duyệt/gửi KH không được chỉnh sửa trực tiếp (kể cả Admin)' : `Chỉ người tạo (@${esc(q.created_by)}) hoặc Admin mới có quyền chỉnh sửa`}">
+                ${iconSvg('lock')} ${isDeleted ? 'Đã xóa' : isCancelled ? 'Đã hủy' : isSuperseded ? 'Đã thay thế' : isPendingApproval ? 'Chờ duyệt (Khóa sửa)' : (q.status === 'approved' || q.status === 'sent') ? 'Khóa sửa' : 'Chỉ xem'}
               </button>
             `}
+            ${canWithdraw ? `
+              <button class="btn" style="background:#f59e0b;color:#fff;border-color:#d97706;" onclick="App.withdrawQuoteFromApproval(${q.id})" title="Rút báo giá từ Chờ duyệt về Đang soạn để chỉnh sửa (ghi lịch sử & thông báo Giám đốc)">
+                ↺ Rút về Đang soạn
+              </button>
+            ` : ''}
             ${canSendBasic ? `
               <button class="btn" style="background:#0891b2;color:#fff;border-color:#0e7490;" onclick="App.sendBasicQuote(this)" title="Xuất file PDF Báo giá căn bản (mộc nhỏ, chữ ký người lập, không watermark), ghi nhận Đã gửi và thông báo Giám đốc">
                 ${iconSvg('send')} Gửi báo giá
               </button>
             ` : ''}
-            ${q.id && !isDeleted ? `
+            ${q.id && !isDeleted && !isPendingApproval ? `
               <button class="btn btn-navy" onclick="App.createNewRevision(${q.id})" title="Tạo phiên bản chỉnh sửa mới (-02, -03); bản hiện tại chuyển sang Đã thay thế (chỉ đọc)">
                 ${iconSvg('copy')} Tạo Bản Mới (Rev +1)
               </button>
@@ -3106,6 +3120,11 @@ const App = (() => {
                 ${iconSvg('checkCircle')} Lưu & Tự Phê Duyệt
               </button>
             ` : ''}
+          ` : ''}
+          ${canWithdraw ? `
+            <button class="btn" style="background:#f59e0b;color:#fff;border-color:#d97706;" onclick="App.withdrawQuoteFromApproval(${q.id})">
+              ↺ Rút về Đang soạn
+            </button>
           ` : ''}
           ${canSendBasic ? `
             <button class="btn" style="background:#0891b2;color:#fff;border-color:#0e7490;" onclick="App.sendBasicQuote(this)">
@@ -4809,9 +4828,19 @@ const App = (() => {
   function canUserEditQuote(q) {
     if (!q || !q.id) return true; // New unsaved quotation can be created by anyone
     if (Number(q.is_deleted || 0) === 1) return false;
-    if (['approved', 'sent', 'cancelled', 'superseded'].includes(q.status)) return false; // Mã 17 & Mã 21
+    // Mã 17, 21 & 24: Khóa chỉnh sửa khi Chờ duyệt, Đã duyệt, Đã gửi, Đã hủy, Đã thay thế (kể cả Admin)
+    if (['pending_approval', 'approved', 'sent', 'cancelled', 'superseded'].includes(q.status)) return false;
     if (!state.currentUser) return false;
     return state.currentUser.role === 'admin' || q.created_by === state.currentUser.username;
+  }
+
+  // Mã 24: Khi Chờ duyệt, chỉ cho phép Rút về Đang soạn (người lập hoặc Admin)
+  function canUserWithdrawQuote(q) {
+    if (!q || !q.id) return false;
+    if (Number(q.is_deleted || 0) === 1) return false;
+    if (q.status !== 'pending_approval') return false;
+    if (!state.currentUser) return false;
+    return q.created_by === state.currentUser.username || state.currentUser.role === 'admin';
   }
 
   function markActiveQuoteClean() {
@@ -4833,6 +4862,9 @@ const App = (() => {
     }
     if (q.status === 'superseded') {
       return `Báo giá ${q.quote_number} đã chuyển sang "Đã thay thế" bởi phiên bản mới hơn và chỉ được phép xem (chỉ đọc).`;
+    }
+    if (q.status === 'pending_approval') {
+      return 'Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn';
     }
     if (q.status === 'approved' || q.status === 'sent') {
       return `Báo giá ${q.quote_number} đã được duyệt / gửi KH nên đã khóa chỉnh sửa (kể cả Admin). Hãy tạo Bản Mới (Rev +1) nếu muốn điều chỉnh!`;
@@ -4863,11 +4895,12 @@ const App = (() => {
       renderPrintView();
     }
     toast(msg);
-    if (['QUOTE_DELETED', 'QUOTE_CANCELLED', 'QUOTE_SUPERSEDED', 'QUOTE_LOCKED'].includes(code)) {
+    if (['QUOTE_DELETED', 'QUOTE_CANCELLED', 'QUOTE_SUPERSEDED', 'QUOTE_LOCKED', 'QUOTE_PENDING_LOCKED'].includes(code)) {
       const titleMap = {
         QUOTE_DELETED: `${iconSvg('alert')} Báo Giá Đã Bị Xóa`,
         QUOTE_CANCELLED: `${iconSvg('alert')} Báo Giá Đã Bị Hủy`,
         QUOTE_SUPERSEDED: `${iconSvg('lock')} Báo Giá Đã Thay Thế`,
+        QUOTE_PENDING_LOCKED: `${iconSvg('lock')} Đang Chờ Giám Đốc Duyệt`,
         QUOTE_LOCKED: `${iconSvg('lock')} Báo Giá Đã Khóa Chỉnh Sửa`
       };
       openConfirmModal({
@@ -5483,6 +5516,56 @@ const App = (() => {
     });
   }
 
+  // Mã 24: Rút báo giá từ Chờ duyệt về Đang soạn (ghi lịch sử & thông báo Giám đốc)
+  function withdrawQuoteFromApproval(id) {
+    const target = state.quotations.find(q => q.id === id) || (state.activeQuote?.id === id ? state.activeQuote : null);
+    if (!target) return;
+    if (!canUserWithdrawQuote(target)) {
+      toast('Chỉ người lập báo giá hoặc Quản trị viên mới có thể Rút về Đang soạn khi báo giá đang Chờ duyệt.');
+      return;
+    }
+    const ppl = resolveQuotePeople(target);
+    openConfirmModal({
+      title: `${iconSvg('alert')} Rút Báo Giá Về Đang Soạn — ${esc(target.quote_number)}`,
+      okText: '↺ Xác nhận Rút về Đang soạn',
+      isDanger: false,
+      maxWidth: 560,
+      messageHtml: `
+        <div>Bạn có chắc chắn muốn <strong>Rút báo giá từ Chờ duyệt về Đang soạn</strong> để chỉnh sửa lại nội dung không?</div>
+        <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;margin:10px 0;font-size:13px;line-height:1.55;">
+          <div>• Số báo giá: <strong style="color:var(--navy)">${esc(target.quote_number)}</strong></div>
+          <div>• Khách hàng: <strong>${esc(target.customer_name)}</strong></div>
+          <div>• Người tạo: <strong>${esc(ppl.creatorName)}</strong> · PIC: <strong>${esc(ppl.picName)}</strong></div>
+          <div>• Tổng cộng sau thuế: <strong style="color:var(--green)">${fmtVnd(target.total_after_tax)} VND</strong></div>
+        </div>
+        <div style="font-size:12.5px;color:#475569;">Hệ thống sẽ <strong>ghi lịch sử</strong> và <strong>gửi thông báo cho Giám đốc</strong> biết báo giá đã được rút về Đang soạn. Sau khi chỉnh sửa xong, bạn có thể bấm <strong>Gửi Duyệt</strong> lại.</div>
+      `,
+      onConfirm: async () => {
+        try {
+          const res = await api(`/api/quotations/${id}/withdraw`, {
+            method: 'POST',
+            body: JSON.stringify({ edit_version: Number(target.edit_version || 1) })
+          });
+          if (state.activeQuote && state.activeQuote.id === id) {
+            state.activeQuote = res.quote;
+            markActiveQuoteClean();
+          }
+          await loadBootstrap();
+          state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
+          renderAll();
+          toast(`Đã rút báo giá ${target.quote_number} về Đang soạn và thông báo cho Giám đốc!`);
+        } catch (err) {
+          if (err.status === 409 && err.data?.code === 'VERSION_CONFLICT') {
+            handleVersionConflictError(err, id);
+            return;
+          }
+          if (handleQuoteBlockedError(err)) return;
+          toast('Lỗi rút báo giá: ' + err.message);
+        }
+      }
+    });
+  }
+
   // Mã 21(3): Khôi phục báo giá đã xóa mềm từ Thùng rác
   async function restoreQuote(id) {
     try {
@@ -5594,6 +5677,7 @@ const App = (() => {
         CREATE_QUOTE: 'Tạo báo giá',
         UPDATE_QUOTE: 'Cập nhật',
         SUBMIT_APPROVAL: 'Gửi duyệt',
+        WITHDRAW_APPROVAL: 'Rút về Đang soạn',
         APPROVE_QUOTE: 'Phê duyệt',
         SELF_APPROVE_QUOTE: 'Giám đốc tự duyệt',
         REJECT_QUOTE: 'Yêu cầu sửa',
@@ -7444,7 +7528,8 @@ const App = (() => {
         <div class="print-quick-opts-bar">
           ${(() => {
             const lockedPrintOpts = !canUserEditQuote(q);
-            const disAttr = lockedPrintOpts ? 'disabled style="padding:2px 8px;font-size:11.5px;opacity:0.55;cursor:not-allowed;" title="Báo giá đã duyệt/khóa chỉnh sửa — không thể thay đổi chế độ hiển thị giá hay thông số"' : 'style="padding:2px 8px;font-size:11.5px;"';
+            const lockOptTitle = esc(getActiveQuoteLockMessage(q));
+            const disAttr = lockedPrintOpts ? `disabled style="padding:2px 8px;font-size:11.5px;opacity:0.55;cursor:not-allowed;" title="${lockOptTitle}"` : 'style="padding:2px 8px;font-size:11.5px;"';
             return `
               <div class="cfg-pill-group">
                 <span class="cfg-pill-label">Hiển thị giá:</span>
@@ -7458,8 +7543,8 @@ const App = (() => {
                 <button type="button" class="btn btn-sm ${rendered.specLevel === 'basic' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuoteSpecDetailLevel('basic')">Cơ bản (Gọn)</button>
                 <button type="button" class="btn btn-sm ${rendered.specLevel === 'detailed' ? 'btn-navy' : ''}" ${disAttr} onclick="App.setQuoteSpecDetailLevel('detailed')">Chi tiết (Đầy đủ)</button>
               </div>
-              ${lockedPrintOpts && (q.status === 'approved' || q.status === 'sent')
-                    ? `<span style="font-size:11.5px;color:#b45309;font-weight:700;">${iconSvg('lock')}Đã duyệt (Khóa nội dung in)</span>`
+              ${lockedPrintOpts && (q.status === 'approved' || q.status === 'sent' || q.status === 'pending_approval')
+                    ? `<span style="font-size:11.5px;color:#b45309;font-weight:700;">${iconSvg('lock')}${q.status === 'pending_approval' ? 'Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn' : 'Đã duyệt (Khóa nội dung in)'}</span>`
                     : ''
                 }
               `;
@@ -8662,6 +8747,7 @@ xmlns="http://www.w3.org/TR/REC-html40">
       const isCancelled = q.status === 'cancelled';
       const isSuperseded = q.status === 'superseded';
       const canEditRow = canUserEditQuote(q);
+      const canWithdrawRow = !showingTrash && canUserWithdrawQuote(q);
       const canMarkSentRow = canUserMarkSent(q);
       const canSendBasicRow = canUserSendBasicQuote(q);
       const canCancelRow = canUserCancelQuote(q);
@@ -8673,9 +8759,11 @@ xmlns="http://www.w3.org/TR/REC-html40">
         ? `Báo giá Đã hủy bởi ${q.cancelled_by_name || q.cancelled_by || '—'} (Chỉ xem)`
         : isSuperseded
           ? 'Báo giá Đã thay thế bởi bản mới hơn (Chỉ đọc)'
-          : (q.status === 'approved' || q.status === 'sent')
-            ? `Báo giá ${q.status === 'sent' ? 'Đã gửi' : 'Đã duyệt'} (Khóa chỉnh sửa - Nhấn để xem chi tiết)`
-            : `Báo giá do ${ppl.creatorName} (${ppl.creatorHandle}) tạo (Chế độ Chỉ xem)`;
+          : q.status === 'pending_approval'
+            ? 'Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn'
+            : (q.status === 'approved' || q.status === 'sent')
+              ? `Báo giá ${q.status === 'sent' ? 'Đã gửi' : 'Đã duyệt'} (Khóa chỉnh sửa - Nhấn để xem chi tiết)`
+              : `Báo giá do ${ppl.creatorName} (${ppl.creatorHandle}) tạo (Chế độ Chỉ xem)`;
 
       const displayApproverMain = (ppl.approverName && ppl.approverName !== '—')
         ? ppl.approverName
@@ -8779,8 +8867,13 @@ xmlns="http://www.w3.org/TR/REC-html40">
                         ${!isCancelled ? `
                           <button class="btn btn-icon ${!expRow.allowed ? 'btn-export-locked' : ''}" onclick="App.openQuoteToTab(${q.id}, 'print')" title="${expRow.allowed ? 'Xem bản in / Xuất PDF' : esc(expRow.reason)}">${iconSvg('printer')}</button>
                         ` : ''}
-                        <button class="btn btn-icon" onclick="App.createNewRevision(${q.id})" title="Tạo bản mới (+Rev)">${iconSvg('copy')}</button>
+                        ${q.status !== 'pending_approval' ? `
+                          <button class="btn btn-icon" onclick="App.createNewRevision(${q.id})" title="Tạo bản mới (+Rev)">${iconSvg('copy')}</button>
+                        ` : ''}
                         <button class="btn btn-icon" onclick="App.openQuoteHistoryModal(${q.id})" title="Xem lịch sử chỉnh sửa, phê duyệt, xóa/hủy">${iconSvg('clock')}</button>
+                        ${canWithdrawRow ? `
+                          <button class="btn btn-sm" style="background:#fef3c7;border-color:#f59e0b;color:#b45309;padding:3px 7px;font-size:11px;" onclick="App.withdrawQuoteFromApproval(${q.id})" title="Rút báo giá từ Chờ duyệt về Đang soạn để chỉnh sửa (ghi lịch sử & thông báo Giám đốc)">↺ Rút về Đang soạn</button>
+                        ` : ''}
                         ${!isBasic && !canApprove && canEditRow && (q.status === 'draft' || q.status === 'rejected') ? `
                           <button class="btn btn-icon" style="background:#fef3c7;border-color:#f59e0b;color:#b45309;" onclick="App.changeQuoteStatus(${q.id}, 'pending_approval')" title="Gửi duyệt báo giá cho Giám đốc">${iconSvg('send')}</button>
                         ` : ''}
@@ -10376,6 +10469,7 @@ xmlns="http://www.w3.org/TR/REC-html40">
     sendBasicQuote,
     sendBasicQuoteById,
     openCancelQuoteModal,
+    withdrawQuoteFromApproval,
     restoreQuote,
     toggleDeletedTrash,
     setPrintTemplate,
