@@ -275,6 +275,20 @@ function initDatabase() {
   ensureColumn('quotations', 'updated_by_name', "TEXT DEFAULT ''");
   ensureColumn('quotations', 'approval_type', "TEXT DEFAULT ''");
 
+  // Safe migrations for soft-delete, cancel with reason & sent tracking (Mã 21, 22, 23)
+  ensureColumn('quotations', 'is_deleted', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('quotations', 'deleted_by', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'deleted_by_name', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'deleted_at', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'cancelled_by', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'cancelled_by_name', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'cancelled_at', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'cancelled_reason', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'sent_at', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'sent_date', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'sent_method', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'sent_by', "TEXT DEFAULT ''");
+
   seedIfEmpty();
 }
 

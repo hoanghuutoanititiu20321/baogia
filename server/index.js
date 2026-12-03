@@ -227,11 +227,164 @@ function formatQuoteRow(row, includeCost) {
     updated_by: row.updated_by || '',
     updated_by_name: row.updated_by_name || '',
     approval_type: row.approval_type || '',
+    is_deleted: Number(row.is_deleted || 0),
+    deleted_by: row.deleted_by || '',
+    deleted_by_name: row.deleted_by_name || '',
+    deleted_at: row.deleted_at || '',
+    cancelled_by: row.cancelled_by || '',
+    cancelled_by_name: row.cancelled_by_name || '',
+    cancelled_at: row.cancelled_at || '',
+    cancelled_reason: row.cancelled_reason || '',
+    sent_at: row.sent_at || '',
+    sent_date: row.sent_date || '',
+    sent_method: row.sent_method || '',
+    sent_by: row.sent_by || '',
     mgmt_fee_percent: mgmtFeePct,
     subtotal_cost: includeCost ? row.subtotal_cost : null,
     sections,
     terms: { ...terms, mgmt_fee_percent: mgmtFeePct }
   };
+}
+
+function isBasicFlow(quoteOrBody) {
+  return String(quoteOrBody?.flow_type || '').toLowerCase() === 'basic';
+}
+
+function canUserAccessQuote(row, currentUser, perms) {
+  if (!row || !currentUser) return false;
+  if (perms?.canViewAllQuotes) return true;
+  if (row.created_by === currentUser.username) return true;
+  const fullName = String(currentUser.full_name || '').trim().toLowerCase();
+  if (fullName && String(row.pic_name || '').toLowerCase().includes(fullName)) return true;
+  return false;
+}
+
+// Mã 21 & Mã 17: Chặn ghi tập trung trên server (đã xóa mềm, đã hủy, đã thay thế, đã duyệt/đã gửi)
+function getQuoteWriteBlock(row, options = {}) {
+  if (!row) return { status: 404, code: 'NOT_FOUND', error: 'Không tìm thấy báo giá.' };
+  if (Number(row.is_deleted || 0) === 1) {
+    const actor = row.deleted_by_name || row.deleted_by || 'Quản trị viên';
+    const at = row.deleted_at || row.updated_at || '';
+    return {
+      status: 410,
+      code: 'QUOTE_DELETED',
+      actor_name: actor,
+      at,
+      error: `Báo giá ${row.quote_number} đã bị xóa bởi ${actor}${at ? ` lúc ${at}` : ''}. Mọi thao tác chỉnh sửa, lưu, gửi duyệt và In/PDF đều bị chặn.`
+    };
+  }
+  if (row.status === 'cancelled') {
+    const actor = row.cancelled_by_name || row.cancelled_by || 'Quản trị viên';
+    const at = row.cancelled_at || row.updated_at || '';
+    const reason = row.cancelled_reason || '';
+    return {
+      status: 403,
+      code: 'QUOTE_CANCELLED',
+      actor_name: actor,
+      at,
+      reason,
+      error: `Báo giá ${row.quote_number} đã bị hủy bởi ${actor}${at ? ` lúc ${at}` : ''}${reason ? ` (Lý do: ${reason})` : ''}. Mọi thao tác chỉnh sửa và In/PDF đều bị chặn.`
+    };
+  }
+  if (row.status === 'superseded') {
+    return {
+      status: 403,
+      code: 'QUOTE_SUPERSEDED',
+      error: `Báo giá ${row.quote_number} đã chuyển sang trạng thái "Đã thay thế" bởi phiên bản mới hơn và chỉ được phép xem (chỉ đọc).`
+    };
+  }
+  if (options.allowApprovedToSent) {
+    if (row.status === 'sent') {
+      return {
+        status: 403,
+        code: 'QUOTE_LOCKED',
+        error: `Báo giá ${row.quote_number} đã gửi khách hàng nên đã khóa hoàn toàn (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1).`
+      };
+    }
+    if (row.status === 'approved' && options.nextStatus !== 'sent') {
+      return {
+        status: 403,
+        code: 'QUOTE_LOCKED',
+        error: `Báo giá ${row.quote_number} đã được phê duyệt nên đã khóa chỉnh sửa (kể cả Admin). Chỉ có thể đánh dấu Đã gửi KH, Hủy (kèm lý do), hoặc tạo Phiên bản mới (Revision +1).`
+      };
+    }
+  } else if (row.status === 'approved' || row.status === 'sent') {
+    return {
+      status: 403,
+      code: 'QUOTE_LOCKED',
+      error: `Báo giá ${row.quote_number} đã được phê duyệt / gửi khách hàng nên đã khóa chỉnh sửa (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1) nếu cần điều chỉnh.`
+    };
+  }
+  return null;
+}
+
+// Mã 21(5) & Mã 22: Server kiểm soát nghiêm ngặt quyền xuất file PDF/Excel/Word/In
+function getQuoteExportBlock(row) {
+  if (!row) return { status: 404, code: 'NOT_FOUND', error: 'Không tìm thấy báo giá.' };
+  if (Number(row.is_deleted || 0) === 1) {
+    const actor = row.deleted_by_name || row.deleted_by || 'Quản trị viên';
+    const at = row.deleted_at || row.updated_at || '';
+    return {
+      status: 410,
+      code: 'QUOTE_DELETED',
+      actor_name: actor,
+      at,
+      error: `Báo giá ${row.quote_number} đã bị xóa bởi ${actor}${at ? ` lúc ${at}` : ''}. Không thể In / Xuất PDF / Excel / Word.`
+    };
+  }
+  if (row.status === 'cancelled') {
+    const actor = row.cancelled_by_name || row.cancelled_by || 'Quản trị viên';
+    const at = row.cancelled_at || row.updated_at || '';
+    const reason = row.cancelled_reason || '';
+    return {
+      status: 403,
+      code: 'QUOTE_CANCELLED',
+      actor_name: actor,
+      at,
+      reason,
+      error: `Báo giá ${row.quote_number} đã bị hủy bởi ${actor}${at ? ` lúc ${at}` : ''}${reason ? ` (Lý do: ${reason})` : ''}. Không thể In / Xuất PDF / Excel / Word.`
+    };
+  }
+  if (row.status === 'superseded') {
+    return {
+      status: 403,
+      code: 'QUOTE_SUPERSEDED',
+      error: `Báo giá ${row.quote_number} đã bị thay thế bởi phiên bản mới hơn (chỉ đọc). Vui lòng mở phiên bản mới nhất để xuất file.`
+    };
+  }
+  if (!isBasicFlow(row)) {
+    // Báo giá chính thức PHẢI được Giám đốc duyệt trước khi xuất (Mã 22)
+    if (row.status !== 'approved' && row.status !== 'sent') {
+      return {
+        status: 403,
+        code: 'APPROVAL_REQUIRED',
+        error: 'Cần Giám đốc duyệt trước khi xuất'
+      };
+    }
+  }
+  return null;
+}
+
+function notifyQuoteStakeholders(quoteRow, actorUser, payload) {
+  const recipients = new Set();
+  if (quoteRow.created_by && quoteRow.created_by !== actorUser.username) {
+    recipients.add(quoteRow.created_by);
+  }
+  const picRaw = String(quoteRow.pic_name || '').trim().toLowerCase();
+  if (picRaw) {
+    const activeUsers = db.prepare('SELECT username, full_name FROM users WHERE is_active = 1').all();
+    for (const u of activeUsers) {
+      if (u.username === actorUser.username) continue;
+      const fn = String(u.full_name || '').trim().toLowerCase();
+      if (!fn) continue;
+      if (picRaw.includes(fn) || fn.includes(picRaw)) {
+        recipients.add(u.username);
+      }
+    }
+  }
+  if (recipients.size > 0) {
+    notifyUsersList(Array.from(recipients), payload);
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -347,12 +500,11 @@ const server = http.createServer(async (req, res) => {
         const rawModels = db.prepare('SELECT * FROM tower_models ORDER BY id ASC').all();
         const rawEquip = db.prepare('SELECT * FROM equipment_catalog ORDER BY id ASC').all();
 
-        let rawQuotes = db.prepare('SELECT * FROM quotations ORDER BY updated_at DESC, id DESC').all();
+        let rawQuotes = db.prepare('SELECT * FROM quotations WHERE COALESCE(is_deleted, 0) = 0 ORDER BY updated_at DESC, id DESC').all();
+        let rawDeletedQuotes = db.prepare('SELECT * FROM quotations WHERE COALESCE(is_deleted, 0) = 1 ORDER BY deleted_at DESC, id DESC').all();
         if (!perms.canViewAllQuotes) {
-          rawQuotes = rawQuotes.filter(q =>
-            q.created_by === currentUser.username ||
-            (q.pic_name && q.pic_name.toLowerCase().includes(currentUser.full_name.toLowerCase()))
-          );
+          rawQuotes = rawQuotes.filter(q => canUserAccessQuote(q, currentUser, perms));
+          rawDeletedQuotes = rawDeletedQuotes.filter(q => canUserAccessQuote(q, currentUser, perms));
         }
 
         const notifications = db.prepare(`
@@ -370,19 +522,29 @@ const server = http.createServer(async (req, res) => {
           tower_models: rawModels.map(m => formatModelRow(m, showCost)),
           equipment_catalog: rawEquip.map(e => formatEquipRow(e, showCost)),
           quotations: rawQuotes.map(q => formatQuoteRow(q, showCost)),
+          deleted_quotations: rawDeletedQuotes.map(q => formatQuoteRow(q, showCost)),
           notifications,
           unread_notifications: unreadNotifs
         });
       }
 
-      // --- REALTIME LIGHTWEIGHT SYNC (Mã 19: tự động đồng bộ danh sách & trạng thái 10-15s) ---
+      // --- REALTIME LIGHTWEIGHT SYNC (Mã 19 + Mã 21: tự động đồng bộ danh sách, thùng rác & báo giá đang mở) ---
       if (pathname === '/api/sync' && method === 'GET') {
-        let rawQuotes = db.prepare('SELECT * FROM quotations ORDER BY updated_at DESC, id DESC').all();
+        let rawQuotes = db.prepare('SELECT * FROM quotations WHERE COALESCE(is_deleted, 0) = 0 ORDER BY updated_at DESC, id DESC').all();
+        let rawDeletedQuotes = db.prepare('SELECT * FROM quotations WHERE COALESCE(is_deleted, 0) = 1 ORDER BY deleted_at DESC, id DESC').all();
         if (!perms.canViewAllQuotes) {
-          rawQuotes = rawQuotes.filter(q =>
-            q.created_by === currentUser.username ||
-            (q.pic_name && q.pic_name.toLowerCase().includes(currentUser.full_name.toLowerCase()))
-          );
+          rawQuotes = rawQuotes.filter(q => canUserAccessQuote(q, currentUser, perms));
+          rawDeletedQuotes = rawDeletedQuotes.filter(q => canUserAccessQuote(q, currentUser, perms));
+        }
+        const activeIdParam = Number(parsedUrl.searchParams.get('active_id') || 0);
+        let activeQuoteMeta = null;
+        if (activeIdParam > 0) {
+          const activeRow = db.prepare('SELECT * FROM quotations WHERE id = ?').get(activeIdParam);
+          if (activeRow && canUserAccessQuote(activeRow, currentUser, perms)) {
+            activeQuoteMeta = formatQuoteRow(activeRow, showCost);
+          } else {
+            activeQuoteMeta = { id: activeIdParam, missing: true };
+          }
         }
         const notifications = db.prepare(`
           SELECT * FROM notifications WHERE recipient_username = ?
@@ -394,6 +556,8 @@ const server = http.createServer(async (req, res) => {
 
         return sendJson(res, 200, {
           quotations: rawQuotes.map(q => formatQuoteRow(q, showCost)),
+          deleted_quotations: rawDeletedQuotes.map(q => formatQuoteRow(q, showCost)),
+          active_quote_meta: activeQuoteMeta,
           notifications,
           unread_notifications: unreadNotifs,
           server_time: nowVN()
@@ -438,7 +602,7 @@ const server = http.createServer(async (req, res) => {
       // =======================================================================
       if (pathname === '/api/users' && method === 'GET') {
         const allUsers = db.prepare('SELECT * FROM users ORDER BY id ASC').all();
-        const quoteCounts = db.prepare('SELECT created_by, COUNT(*) as cnt FROM quotations GROUP BY created_by').all();
+        const quoteCounts = db.prepare('SELECT created_by, COUNT(*) as cnt FROM quotations WHERE COALESCE(is_deleted, 0) = 0 GROUP BY created_by').all();
         const countMap = {};
         quoteCounts.forEach(r => { countMap[r.created_by] = r.cnt; });
 
@@ -579,14 +743,43 @@ const server = http.createServer(async (req, res) => {
       // QUOTATIONS CRUD
       // =======================================================================
       if (pathname === '/api/quotations' && method === 'GET') {
-        let rows = db.prepare('SELECT * FROM quotations ORDER BY updated_at DESC, id DESC').all();
+        const includeDeleted = parsedUrl.searchParams.get('include_deleted') === '1';
+        const onlyDeleted = parsedUrl.searchParams.get('only_deleted') === '1';
+        let sql = 'SELECT * FROM quotations WHERE COALESCE(is_deleted, 0) = 0 ORDER BY updated_at DESC, id DESC';
+        if (onlyDeleted) {
+          sql = 'SELECT * FROM quotations WHERE COALESCE(is_deleted, 0) = 1 ORDER BY deleted_at DESC, id DESC';
+        } else if (includeDeleted) {
+          sql = 'SELECT * FROM quotations ORDER BY updated_at DESC, id DESC';
+        }
+        let rows = db.prepare(sql).all();
         if (!perms.canViewAllQuotes) {
-          rows = rows.filter(q =>
-            q.created_by === currentUser.username ||
-            (q.pic_name && q.pic_name.toLowerCase().includes(currentUser.full_name.toLowerCase()))
-          );
+          rows = rows.filter(q => canUserAccessQuote(q, currentUser, perms));
         }
         return sendJson(res, 200, rows.map(q => formatQuoteRow(q, showCost)));
+      }
+
+      const quoteCheckMatch = pathname.match(/^\/api\/quotations\/(\d+)\/check$/);
+      if (quoteCheckMatch && method === 'GET') {
+        const id = Number(quoteCheckMatch[1]);
+        const row = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!row) return sendJson(res, 404, { code: 'NOT_FOUND', error: 'Không tìm thấy báo giá.' });
+        if (!canUserAccessQuote(row, currentUser, perms)) {
+          return sendJson(res, 403, { error: 'Bạn không có quyền truy cập báo giá này.' });
+        }
+        const writeBlock = getQuoteWriteBlock(row);
+        if (writeBlock) {
+          return sendJson(res, writeBlock.status, {
+            ...writeBlock,
+            quote: formatQuoteRow(row, showCost)
+          });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          id: row.id,
+          status: row.status,
+          is_deleted: 0,
+          edit_version: Number(row.edit_version || 1)
+        });
       }
 
       const quoteMatch = pathname.match(/^\/api\/quotations\/(\d+)$/);
@@ -594,15 +787,15 @@ const server = http.createServer(async (req, res) => {
         const id = Number(quoteMatch[1]);
         const row = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
         if (!row) return sendJson(res, 404, { error: 'Không tìm thấy báo giá' });
-        if (!perms.canViewAllQuotes && row.created_by !== currentUser.username && !(row.pic_name || '').toLowerCase().includes(currentUser.full_name.toLowerCase())) {
+        if (!canUserAccessQuote(row, currentUser, perms)) {
           return sendJson(res, 403, { error: 'Bạn chỉ được phân quyền xem các báo giá do chính mình phụ trách.' });
         }
-        const revisions = db.prepare('SELECT id, quote_number, revision, quote_date, status, total_after_tax, updated_at FROM quotations WHERE base_code = ? ORDER BY revision ASC').all(row.base_code);
+        const revisions = db.prepare('SELECT id, quote_number, revision, quote_date, status, is_deleted, total_after_tax, updated_at FROM quotations WHERE base_code = ? AND (COALESCE(is_deleted, 0) = 0 OR id = ?) ORDER BY revision ASC').all(row.base_code, row.id);
         const auditHistory = db.prepare(`
           SELECT id, username, full_name, action, details, created_at
           FROM audit_logs
           WHERE details LIKE ?
-          ORDER BY id DESC LIMIT 30
+          ORDER BY id DESC LIMIT 40
         `).all(`%${row.quote_number}%`);
         return sendJson(res, 200, {
           ...formatQuoteRow(row, showCost),
@@ -614,6 +807,12 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/quotations' && method === 'POST') {
         const body = await readJsonBody(req);
         const requestedStatus = body.status || 'draft';
+        const basicFlow = isBasicFlow(body);
+
+        // Mã 22 & 23: Báo giá căn bản không đi qua quy trình phê duyệt
+        if (basicFlow && (requestedStatus === 'pending_approval' || requestedStatus === 'approved')) {
+          return sendJson(res, 400, { error: 'Báo giá căn bản không cần quy trình phê duyệt. Vui lòng lưu ở trạng thái Đang soạn hoặc bấm "Gửi báo giá".' });
+        }
 
         // Mã 20: Phân quyền chuẩn giữa Sales (gửi duyệt) và Quản lý/Giám đốc (tự duyệt)
         if (requestedStatus === 'approved' && !perms.canApproveQuote) {
@@ -667,7 +866,7 @@ const server = http.createServer(async (req, res) => {
           body.parent_quote_id || null,
           body.quote_date || todayVN(),
           body.doc_title || '御見積 BÁO GIÁ',
-          body.flow_type || 'detailed',
+          basicFlow ? 'basic' : (body.flow_type || 'detailed'),
           body.layout_template || 'tower_bundle',
           body.mgmt_fee_mode || 'separate_to_b',
           requestedStatus,
@@ -685,7 +884,7 @@ const server = http.createServer(async (req, res) => {
           body.approver_phone || '0898-687-331',
           body.pic_name || currentUser.full_name,
           body.pic_phone || currentUser.phone,
-          body.signer_name || 'NGUYỄN BẢO TRƯỜNG',
+          body.signer_name || (basicFlow ? currentUser.full_name : 'NGUYỄN BẢO TRƯỜNG'),
           body.selected_product_line || '',
           body.selected_model_code || '',
           Number(body.subtotal_cost || 0),
@@ -709,7 +908,7 @@ const server = http.createServer(async (req, res) => {
         );
 
         const created = db.prepare('SELECT * FROM quotations WHERE id = ?').get(info.lastInsertRowid);
-        logAudit(currentUser.username, currentUser.full_name, 'CREATE_QUOTE', `Tạo báo giá ${created.quote_number} - KH: ${created.customer_name}`);
+        logAudit(currentUser.username, currentUser.full_name, 'CREATE_QUOTE', `Tạo ${basicFlow ? 'Báo giá căn bản' : 'Báo giá chính thức'} ${created.quote_number} - KH: ${created.customer_name}`);
         if (isSelfApprovedOnCreate) {
           logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${created.quote_number} (Người duyệt: ${currentUser.full_name})`);
         } else if (created.status === 'pending_approval') {
@@ -734,11 +933,12 @@ const server = http.createServer(async (req, res) => {
         const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
         if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá' });
 
-        // Mã 17: Báo giá đã duyệt hoặc đã gửi KH bị KHÓA CỨNG ở server — chặn mọi sửa đổi, KỂ CẢ ADMIN!
-        if (existing.status === 'approved' || existing.status === 'sent') {
-          return sendJson(res, 403, {
-            code: 'QUOTE_LOCKED',
-            error: `Báo giá ${existing.quote_number} đã được phê duyệt / gửi khách hàng nên đã khóa chỉnh sửa (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1) nếu cần điều chỉnh.`
+        // Mã 21 & Mã 17: Chặn sửa báo giá đã xóa mềm, đã hủy, đã thay thế, đã duyệt / đã gửi (kể cả Admin)
+        const writeBlock = getQuoteWriteBlock(existing);
+        if (writeBlock) {
+          return sendJson(res, writeBlock.status, {
+            ...writeBlock,
+            quote: formatQuoteRow(existing, showCost)
           });
         }
 
@@ -753,6 +953,12 @@ const server = http.createServer(async (req, res) => {
 
         const body = await readJsonBody(req);
         const nextStatus = body.status || existing.status;
+        const nextFlowType = body.flow_type || existing.flow_type || 'detailed';
+        const basicFlow = isBasicFlow({ flow_type: nextFlowType });
+
+        if (basicFlow && (nextStatus === 'pending_approval' || nextStatus === 'approved')) {
+          return sendJson(res, 400, { error: 'Báo giá căn bản không cần phê duyệt. Vui lòng dùng nút "Gửi báo giá".' });
+        }
 
         // Mã 20: Kiểm tra quyền chuyển trạng thái khi lưu
         if (nextStatus === 'approved' && !perms.canApproveQuote) {
@@ -906,15 +1112,308 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, formatQuoteRow(updated, showCost));
       }
 
+      // Mã 21: BỎ XÓA CỨNG — CHỈ XÓA MỀM CHO BG CHƯA DUYỆT/CHƯA GỬI (KHÔI PHỤC ĐƯỢC, LƯU LỊCH SỬ)
       if (quoteMatch && method === 'DELETE') {
         if (!perms.canDeleteQuote) {
           return sendJson(res, 403, { error: 'Tài khoản của bạn không được cấp quyền xóa báo giá.' });
         }
         const id = Number(quoteMatch[1]);
-        const existing = db.prepare('SELECT quote_number FROM quotations WHERE id = ?').get(id);
-        db.prepare('DELETE FROM quotations WHERE id = ?').run(id);
-        logAudit(currentUser.username, currentUser.full_name, 'DELETE_QUOTE', `Xóa báo giá ${existing?.quote_number || id}`);
-        return sendJson(res, 200, { success: true });
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+        if (Number(existing.is_deleted || 0) === 1) {
+          return sendJson(res, 400, { error: 'Báo giá này đã nằm trong thùng rác.' });
+        }
+        if (existing.status === 'approved' || existing.status === 'sent') {
+          return sendJson(res, 403, {
+            code: 'CANNOT_DELETE_APPROVED_OR_SENT',
+            error: `Báo giá ${existing.quote_number} đã duyệt hoặc đã gửi khách hàng nên KHÔNG THỂ XÓA. Vui lòng dùng chức năng HỦY (kèm lý do).`
+          });
+        }
+        if (existing.status === 'cancelled') {
+          return sendJson(res, 403, {
+            code: 'CANNOT_DELETE_CANCELLED',
+            error: `Báo giá ${existing.quote_number} đã hủy phải được giữ lại trong danh sách và lịch sử, không thể xóa.`
+          });
+        }
+
+        const deletedAt = nowVN();
+        db.prepare(`
+          UPDATE quotations
+          SET is_deleted = 1,
+              deleted_by = ?,
+              deleted_by_name = ?,
+              deleted_at = ?,
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?,
+              updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
+          WHERE id = ?
+        `).run(currentUser.username, currentUser.full_name, deletedAt, currentUser.username, currentUser.full_name, id);
+
+        const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'SOFT_DELETE_QUOTE',
+          `Xóa mềm báo giá ${existing.quote_number} (Trạng thái cũ: ${existing.status}) bởi ${currentUser.full_name} lúc ${deletedAt}`
+        );
+        notifyQuoteStakeholders(existing, currentUser, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'deleted',
+          title: `Báo giá ${existing.quote_number} đã bị xóa`,
+          message: `${currentUser.full_name} đã xóa báo giá ${existing.quote_number} (KH: ${existing.customer_name}) lúc ${deletedAt}. Có thể khôi phục trong Thùng rác.`,
+          quote_id: existing.id,
+          quote_number: existing.quote_number,
+          target_tab: 'quotes'
+        });
+        return sendJson(res, 200, { success: true, soft_deleted: true, quote: formatQuoteRow(updated, showCost) });
+      }
+
+      // Mã 21(3)(4): KHÔI PHỤC BÁO GIÁ ĐÃ XÓA MỀM
+      const restoreMatch = pathname.match(/^\/api\/quotations\/(\d+)\/restore$/);
+      if (restoreMatch && method === 'POST') {
+        const id = Number(restoreMatch[1]);
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+        if (!perms.canDeleteQuote && currentUser.role !== 'admin' && !perms.canApproveQuote && existing.deleted_by !== currentUser.username) {
+          return sendJson(res, 403, { error: 'Bạn không có quyền khôi phục báo giá này.' });
+        }
+        if (Number(existing.is_deleted || 0) !== 1) {
+          return sendJson(res, 400, { error: 'Báo giá này không ở trạng thái đã xóa.' });
+        }
+
+        const restoredAt = nowVN();
+        db.prepare(`
+          UPDATE quotations
+          SET is_deleted = 0,
+              deleted_by = '',
+              deleted_by_name = '',
+              deleted_at = '',
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?,
+              updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
+          WHERE id = ?
+        `).run(currentUser.username, currentUser.full_name, id);
+
+        const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'RESTORE_QUOTE',
+          `Khôi phục báo giá ${existing.quote_number} bởi ${currentUser.full_name} lúc ${restoredAt}`
+        );
+        notifyQuoteStakeholders(existing, currentUser, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'restored',
+          title: `Báo giá ${existing.quote_number} đã được khôi phục`,
+          message: `${currentUser.full_name} đã khôi phục báo giá ${existing.quote_number} (KH: ${existing.customer_name}) lúc ${restoredAt}.`,
+          quote_id: existing.id,
+          quote_number: existing.quote_number,
+          target_tab: 'quotes'
+        });
+        return sendJson(res, 200, { success: true, quote: formatQuoteRow(updated, showCost) });
+      }
+
+      // Mã 21(2)(4)(5)(6): HỦY BÁO GIÁ ĐÃ DUYỆT / ĐÃ GỬI KH (BẮT BUỘC LÝ DO, GIỮ BẢN GHI, THÔNG BÁO PIC)
+      const cancelMatch = pathname.match(/^\/api\/quotations\/(\d+)\/cancel$/);
+      if (cancelMatch && method === 'POST') {
+        const id = Number(cancelMatch[1]);
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+        if (Number(existing.is_deleted || 0) === 1) {
+          return sendJson(res, 410, { code: 'QUOTE_DELETED', error: `Báo giá ${existing.quote_number} đã bị xóa trước đó.` });
+        }
+        const canCancel = Boolean(perms.canApproveQuote || perms.canDeleteQuote || currentUser.role === 'admin' || existing.created_by === currentUser.username);
+        if (!canCancel) {
+          return sendJson(res, 403, { error: 'Bạn không có quyền hủy báo giá này.' });
+        }
+        if (existing.status !== 'approved' && existing.status !== 'sent') {
+          return sendJson(res, 400, {
+            error: 'Chỉ báo giá Đã duyệt hoặc Đã gửi khách hàng mới dùng chức năng HỦY. Báo giá đang soạn vui lòng dùng Xóa mềm.'
+          });
+        }
+        const body = await readJsonBody(req);
+        const reason = String(body.reason || '').trim();
+        if (!reason) {
+          return sendJson(res, 400, { error: 'Vui lòng nhập lý do hủy báo giá (bắt buộc).' });
+        }
+
+        const cancelledAt = nowVN();
+        db.prepare(`
+          UPDATE quotations
+          SET status = 'cancelled',
+              cancelled_by = ?,
+              cancelled_by_name = ?,
+              cancelled_at = ?,
+              cancelled_reason = ?,
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?,
+              updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
+          WHERE id = ?
+        `).run(currentUser.username, currentUser.full_name, cancelledAt, reason, currentUser.username, currentUser.full_name, id);
+
+        const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'CANCEL_QUOTE',
+          `Hủy báo giá ${existing.quote_number} (Trạng thái cũ: ${existing.status}) bởi ${currentUser.full_name} lúc ${cancelledAt}. Lý do: ${reason}`
+        );
+
+        // Thông báo cho nhân viên phụ trách (created_by + PIC)
+        notifyQuoteStakeholders(existing, currentUser, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'cancelled',
+          title: `Báo giá ${existing.quote_number} đã bị hủy`,
+          message: `${currentUser.full_name} đã hủy báo giá ${existing.quote_number} (KH: ${existing.customer_name}) lúc ${cancelledAt}. Lý do: ${reason}`,
+          quote_id: existing.id,
+          quote_number: existing.quote_number,
+          target_tab: 'quotes'
+        });
+        // Nếu Sales tự hủy báo giá đã gửi của mình, thông báo thêm cho Giám đốc
+        if (!perms.canApproveQuote) {
+          notifyApprovers(currentUser.username, {
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'cancelled',
+            title: `Báo giá ${existing.quote_number} đã bị hủy`,
+            message: `${currentUser.full_name} đã hủy báo giá ${existing.quote_number} (KH: ${existing.customer_name}) lúc ${cancelledAt}. Lý do: ${reason}`,
+            quote_id: existing.id,
+            quote_number: existing.quote_number,
+            target_tab: 'quotes'
+          });
+        }
+        return sendJson(res, 200, { success: true, quote: formatQuoteRow(updated, showCost) });
+      }
+
+      // Mã 21(5) & Mã 22: API KIỂM TRA & GHI NHẬN QUYỀN XUẤT FILE (PDF / EXCEL / WORD / IN)
+      const exportMatch = pathname.match(/^\/api\/quotations\/(\d+)\/export$/);
+      if (exportMatch && method === 'POST') {
+        const id = Number(exportMatch[1]);
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+        if (!canUserAccessQuote(existing, currentUser, perms)) {
+          return sendJson(res, 403, { error: 'Bạn không có quyền truy cập báo giá này.' });
+        }
+
+        const exportBlock = getQuoteExportBlock(existing);
+        if (exportBlock) {
+          return sendJson(res, exportBlock.status, {
+            ...exportBlock,
+            quote: formatQuoteRow(existing, showCost)
+          });
+        }
+
+        const body = await readJsonBody(req).catch(() => ({}));
+        const fmt = String(body.format || 'pdf').toUpperCase();
+        const basic = isBasicFlow(existing);
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'EXPORT_QUOTE',
+          `Xuất ${fmt} báo giá ${existing.quote_number} (${basic ? 'Báo giá căn bản - mộc nhỏ, chữ ký người lập, không watermark' : 'Báo giá chính thức đã duyệt - mộc chuẩn, chữ ký Giám đốc'})`
+        );
+        return sendJson(res, 200, {
+          allowed: true,
+          flow_type: basic ? 'basic' : 'detailed',
+          stamp_mode: basic ? 'small' : 'standard',
+          signer_mode: basic ? 'creator' : 'director',
+          show_watermark: !basic,
+          quote: formatQuoteRow(existing, showCost)
+        });
+      }
+
+      // Mã 23: GỬI BÁO GIÁ CĂN BẢN (XUẤT FILE, GHI NHẬN ĐÃ GỬI, THÔNG BÁO GIÁM ĐỐC, KHÔNG CẦN DUYỆT)
+      const sendBasicMatch = pathname.match(/^\/api\/quotations\/(\d+)\/send-basic$/);
+      if (sendBasicMatch && method === 'POST') {
+        const id = Number(sendBasicMatch[1]);
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+        if (!canUserAccessQuote(existing, currentUser, perms)) {
+          return sendJson(res, 403, { error: 'Bạn không có quyền truy cập báo giá này.' });
+        }
+        if (Number(existing.is_deleted || 0) === 1) {
+          const blk = getQuoteWriteBlock(existing);
+          return sendJson(res, blk.status, { ...blk, quote: formatQuoteRow(existing, showCost) });
+        }
+        if (existing.status === 'cancelled' || existing.status === 'superseded') {
+          const blk = getQuoteWriteBlock(existing);
+          return sendJson(res, blk.status, { ...blk, quote: formatQuoteRow(existing, showCost) });
+        }
+        if (!isBasicFlow(existing)) {
+          return sendJson(res, 400, {
+            error: 'Nút "Gửi báo giá" chỉ áp dụng cho Báo giá căn bản. Báo giá chính thức phải được Giám đốc duyệt trước khi đánh dấu Đã gửi KH.'
+          });
+        }
+        const canSend = Boolean(existing.created_by === currentUser.username || currentUser.role === 'admin' || perms.canApproveQuote);
+        if (!canSend) {
+          return sendJson(res, 403, { error: 'Chỉ người lập báo giá hoặc Quản lý/Admin mới có quyền gửi báo giá này.' });
+        }
+
+        const body = await readJsonBody(req).catch(() => ({}));
+        const sentAt = nowVN();
+        const sentDate = String(body.sent_date || '').trim() || todayVN();
+        const sentMethod = String(body.sent_method || '').trim() || 'Xuất PDF gửi KH';
+
+        db.prepare(`
+          UPDATE quotations
+          SET status = 'sent',
+              sent_at = ?,
+              sent_date = ?,
+              sent_method = ?,
+              sent_by = ?,
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?,
+              updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
+          WHERE id = ?
+        `).run(sentAt, sentDate, sentMethod, currentUser.full_name, currentUser.username, currentUser.full_name, id);
+
+        const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'SEND_BASIC_QUOTE',
+          `Gửi Báo giá căn bản ${updated.quote_number} cho KH ${updated.customer_name} (Ngày gửi: ${sentDate}, Hình thức: ${sentMethod}, Người gửi: ${currentUser.full_name})`
+        );
+
+        const fmtAmt = Math.round(Number(updated.total_after_tax || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        notifyApprovers(currentUser.username, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'sent',
+          title: `Đã gửi Báo giá căn bản ${updated.quote_number}`,
+          message: `${currentUser.full_name} đã xuất file và gửi Báo giá căn bản cho KH ${updated.customer_name} (${fmtAmt} đ).`,
+          quote_id: updated.id,
+          quote_number: updated.quote_number,
+          target_tab: 'quotes'
+        });
+        notifyQuoteStakeholders(updated, currentUser, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'sent',
+          title: `Báo giá căn bản ${updated.quote_number} đã được gửi KH`,
+          message: `${currentUser.full_name} đã xuất và gửi Báo giá căn bản cho KH ${updated.customer_name} lúc ${sentAt}.`,
+          quote_id: updated.id,
+          quote_number: updated.quote_number,
+          target_tab: 'quotes'
+        });
+
+        return sendJson(res, 200, {
+          success: true,
+          quote: formatQuoteRow(updated, showCost),
+          export_meta: {
+            flow_type: 'basic',
+            stamp_mode: 'small',
+            signer_mode: 'creator',
+            show_watermark: false
+          }
+        });
       }
 
       const revMatch = pathname.match(/^\/api\/quotations\/(\d+)\/revision$/);
@@ -922,6 +1421,9 @@ const server = http.createServer(async (req, res) => {
         const id = Number(revMatch[1]);
         const orig = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
         if (!orig) return sendJson(res, 404, { error: 'Không tìm thấy báo giá gốc' });
+        if (Number(orig.is_deleted || 0) === 1) {
+          return sendJson(res, 410, { code: 'QUOTE_DELETED', error: `Báo giá ${orig.quote_number} đã bị xóa, vui lòng khôi phục trước khi tạo phiên bản mới.` });
+        }
 
         const maxRevRow = db.prepare('SELECT MAX(revision) as max_rev FROM quotations WHERE base_code = ?').get(orig.base_code);
         const nextRev = (maxRevRow?.max_rev || orig.revision || 1) + 1;
@@ -973,8 +1475,21 @@ const server = http.createServer(async (req, res) => {
           currentUser.full_name
         );
 
+        // NOTE THUẬT NGỮ — Rev: Bản cũ chuyển sang "Đã thay thế" (superseded) và chỉ đọc
+        if (orig.status !== 'cancelled' && orig.status !== 'superseded') {
+          db.prepare(`
+            UPDATE quotations
+            SET status = 'superseded',
+                edit_version = COALESCE(edit_version, 1) + 1,
+                updated_by = ?,
+                updated_by_name = ?,
+                updated_at = datetime('now', '+7 hours')
+            WHERE id = ?
+          `).run(currentUser.username, currentUser.full_name, orig.id);
+        }
+
         const created = db.prepare('SELECT * FROM quotations WHERE id = ?').get(info.lastInsertRowid);
-        logAudit(currentUser.username, currentUser.full_name, 'NEW_REVISION', `Tạo revision ${created.quote_number} từ ${orig.quote_number}`);
+        logAudit(currentUser.username, currentUser.full_name, 'NEW_REVISION', `Tạo revision ${created.quote_number} từ ${orig.quote_number} (Bản ${orig.quote_number} chuyển sang Đã thay thế - chỉ đọc)`);
         if (orig.created_by && orig.created_by !== currentUser.username) {
           createNotification({
             recipient_username: orig.created_by,
@@ -982,7 +1497,7 @@ const server = http.createServer(async (req, res) => {
             actor_name: currentUser.full_name,
             type: 'revision',
             title: `Phiên bản mới ${created.quote_number}`,
-            message: `${currentUser.full_name} vừa tạo phiên bản mới ${created.quote_number} từ báo giá ${orig.quote_number} (KH: ${orig.customer_name}).`,
+            message: `${currentUser.full_name} vừa tạo phiên bản mới ${created.quote_number} từ báo giá ${orig.quote_number} (KH: ${orig.customer_name}). Bản cũ chuyển sang "Đã thay thế".`,
             quote_id: created.id,
             quote_number: created.quote_number,
             target_tab: 'flow2'
@@ -1000,18 +1515,23 @@ const server = http.createServer(async (req, res) => {
         const body = await readJsonBody(req);
         const nextStatus = body.status;
 
-        // Mã 17: Báo giá đã gửi KH hoặc đã duyệt bị khóa cứng (chỉ cho phép approved -> sent), kể cả Admin!
-        if (existing.status === 'sent') {
-          return sendJson(res, 403, {
-            code: 'QUOTE_LOCKED',
-            error: `Báo giá ${existing.quote_number} đã gửi khách hàng nên đã khóa hoàn toàn (kể cả Admin). Vui lòng tạo Phiên bản mới (Revision +1).`
+        // Mã 21 & Mã 17: Chặn mọi thay đổi trạng thái trên BG đã xóa mềm, đã hủy, đã thay thế, đã gửi / đã duyệt (chỉ cho approved -> sent)
+        const writeBlock = getQuoteWriteBlock(existing, { allowApprovedToSent: true, nextStatus });
+        if (writeBlock) {
+          return sendJson(res, writeBlock.status, {
+            ...writeBlock,
+            quote: formatQuoteRow(existing, showCost)
           });
         }
-        if (existing.status === 'approved' && nextStatus !== 'sent') {
-          return sendJson(res, 403, {
-            code: 'QUOTE_LOCKED',
-            error: `Báo giá ${existing.quote_number} đã được phê duyệt nên đã khóa chỉnh sửa (kể cả Admin). Chỉ có thể đánh dấu Đã gửi KH hoặc tạo Phiên bản mới (Revision +1).`
-          });
+
+        // Mã 22 & 23: Báo giá căn bản không dùng luồng phê duyệt và không dùng nút "Đánh dấu Đã gửi KH" riêng
+        if (isBasicFlow(existing)) {
+          if (nextStatus === 'pending_approval' || nextStatus === 'approved') {
+            return sendJson(res, 400, { error: 'Báo giá căn bản không cần Giám đốc phê duyệt. Vui lòng dùng nút "Gửi báo giá".' });
+          }
+          if (nextStatus === 'sent') {
+            return sendJson(res, 400, { error: 'Báo giá căn bản vui lòng dùng nút "Gửi báo giá" để xuất file và ghi nhận đã gửi.' });
+          }
         }
 
         // Mã 18: Kiểm tra version nếu client truyền lên
@@ -1045,7 +1565,7 @@ const server = http.createServer(async (req, res) => {
 
         if (nextStatus === 'sent') {
           if (existing.status !== 'approved') {
-            return sendJson(res, 400, { error: 'Chỉ báo giá Đã duyệt mới có thể chuyển sang trạng thái Đã gửi KH.' });
+            return sendJson(res, 400, { error: 'Chỉ báo giá chính thức Đã duyệt mới có thể đánh dấu Đã gửi KH.' });
           }
           const isCreator = existing.created_by === currentUser.username;
           const isAdmin = currentUser.role === 'admin';
@@ -1063,14 +1583,21 @@ const server = http.createServer(async (req, res) => {
           ? (isSelfApprove ? 'self_approved' : 'approved')
           : (keepApprovedInfo ? (existing.approval_type || '') : '');
 
+        const isMarkingSent = nextStatus === 'sent';
+        const sentAt = isMarkingSent ? nowVN() : (existing.sent_at || '');
+        const sentDate = isMarkingSent ? (String(body.sent_date || '').trim() || todayVN()) : (existing.sent_date || '');
+        const sentMethod = isMarkingSent ? (String(body.sent_method || '').trim() || 'Email') : (existing.sent_method || '');
+        const sentBy = isMarkingSent ? currentUser.full_name : (existing.sent_by || '');
+
         db.prepare(`
           UPDATE quotations
           SET status = ?, approved_by = ?, approved_at = ?, approval_type = ?,
+              sent_at = ?, sent_date = ?, sent_method = ?, sent_by = ?,
               edit_version = COALESCE(edit_version, 1) + 1,
               updated_by = ?, updated_by_name = ?,
               updated_at = datetime('now', '+7 hours')
           WHERE id = ?
-        `).run(nextStatus, approvedBy, approvedAt, approvalType, currentUser.username, currentUser.full_name, id);
+        `).run(nextStatus, approvedBy, approvedAt, approvalType, sentAt, sentDate, sentMethod, sentBy, currentUser.username, currentUser.full_name, id);
         const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
 
         if (isApproving) {
@@ -1083,6 +1610,8 @@ const server = http.createServer(async (req, res) => {
           logAudit(currentUser.username, currentUser.full_name, 'SUBMIT_APPROVAL', `Gửi duyệt báo giá ${updated.quote_number} lên Giám đốc`);
         } else if (nextStatus === 'rejected') {
           logAudit(currentUser.username, currentUser.full_name, 'REJECT_QUOTE', `Yêu cầu chỉnh sửa báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
+        } else if (isMarkingSent) {
+          logAudit(currentUser.username, currentUser.full_name, 'MARK_SENT_QUOTE', `Đánh dấu Đã gửi KH báo giá ${updated.quote_number} (Ngày gửi: ${sentDate}, Cách gửi: ${sentMethod}, Người xác nhận: ${currentUser.full_name})`);
         } else {
           logAudit(currentUser.username, currentUser.full_name, 'STATUS_CHANGE', `Chuyển trạng thái báo giá ${updated.quote_number} -> ${nextStatus}`);
         }
@@ -1134,7 +1663,7 @@ const server = http.createServer(async (req, res) => {
             actor_name: currentUser.full_name,
             type: 'sent',
             title: `Đã gửi KH báo giá ${updated.quote_number}`,
-            message: `${currentUser.full_name} đã xác nhận xuất & gửi báo giá cho KH ${updated.customer_name} (${fmtAmt} đ).`,
+            message: `${currentUser.full_name} đã xác nhận gửi báo giá cho KH ${updated.customer_name} (${fmtAmt} đ) qua ${sentMethod} ngày ${sentDate}.`,
             quote_id: updated.id,
             quote_number: updated.quote_number,
             target_tab: 'quotes'
@@ -1146,7 +1675,7 @@ const server = http.createServer(async (req, res) => {
               actor_name: currentUser.full_name,
               type: 'sent',
               title: `Báo giá ${updated.quote_number} đã gửi Khách hàng`,
-              message: `${currentUser.full_name} đã đánh dấu báo giá KH ${updated.customer_name} là Đã gửi KH.`,
+              message: `${currentUser.full_name} đã đánh dấu báo giá KH ${updated.customer_name} là Đã gửi KH (${sentMethod} - ${sentDate}).`,
               quote_id: updated.id,
               quote_number: updated.quote_number,
               target_tab: 'quotes'

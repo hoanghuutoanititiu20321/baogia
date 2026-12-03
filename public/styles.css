@@ -1393,6 +1393,78 @@ table.data-table tr.selected-row td {
   color: #991b1b;
 }
 
+.status-cancelled {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+.status-superseded {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.status-deleted {
+  background: #1f2937;
+  color: #f9fafb;
+}
+
+.quote-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.quote-type-badge.basic {
+  background: #ecfeff;
+  color: #0e7490;
+  border: 1px solid #67e8f9;
+}
+
+.quote-type-badge.official {
+  background: #eef2ff;
+  color: #3730a3;
+  border: 1px solid #a5b4fc;
+}
+
+#view-quotes .data-table th,
+#view-quotes .data-table td {
+  padding: 6px 6px;
+}
+
+#view-quotes .data-table th {
+  font-size: 12px;
+}
+
+#view-quotes .data-table td {
+  font-size: 12.5px;
+}
+
+.export-disabled-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.btn-export-locked:disabled {
+  opacity: 0.48;
+  cursor: not-allowed !important;
+  filter: grayscale(40%);
+}
+
 /* MERGED COMPACT STAFF COLUMN IN TAB 4 (TẠO · PIC · DUYỆT) */
 td.q-people-merged {
   padding: 5px 7px !important;
@@ -1774,10 +1846,55 @@ td.q-people-merged {
   margin: 4px 0;
 }
 
+.kkvn-stamp-wrap.kkvn-stamp-wrap-small {
+  min-height: 112px;
+  gap: 4px;
+}
+
 .kkvn-stamp-img {
   max-width: 215px;
   max-height: 145px;
   object-fit: contain;
+}
+
+.kkvn-stamp-img.kkvn-stamp-small {
+  width: 82px;
+  height: 82px;
+  max-width: 82px;
+  max-height: 82px;
+  object-fit: contain;
+}
+
+.kkvn-creator-sign-label {
+  font-size: 8.5pt;
+  color: #334155;
+  font-style: italic;
+  margin-top: 2px;
+}
+
+.kkvn-creator-sign-name {
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.3px;
+}
+
+.kkvn-unapproved-sign-placeholder {
+  width: 210px;
+  min-height: 92px;
+  border: 1.2px dashed #dc2626;
+  background: #fef2f2;
+  color: #991b1b;
+  border-radius: 6px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 8.5pt;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .kkvn-approval-box {
