@@ -4620,4 +4620,25 @@ td.q-people-merged {
     margin: 0 !important;
     zoom: 1 !important;
   }
+
+  .kkvn-items-table thead {
+    display: table-header-group;
+  }
+
+  .kkvn-items-table tr,
+  .kkvn-footer-grid,
+  .kkvn-sign-col,
+  .kkvn-approval-box,
+  .kkvn-summary-block,
+  [class$="-summary-wrap"],
+  [class$="-summary-table"] {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .kkvn-items-table tr.sec-header-row,
+  .kkvn-items-table tr.system-header-row {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
 }

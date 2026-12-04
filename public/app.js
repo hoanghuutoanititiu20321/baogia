@@ -7707,6 +7707,135 @@ const App = (() => {
     window.print();
   }
 
+  // Tính toán các điểm ngắt trang A4 thông minh theo đúng ranh giới dòng bảng (<tr>),
+  // tiêu đề hệ/khu vực (chống mồ côi) và toàn bộ khối Ghi chú + Mộc đỏ (.kkvn-footer-grid)
+  function computeSmartPdfPageSlices({ domW, domH, blocks, tableRect, theadRect }) {
+    const a4Ratio = 297 / 210;
+    const pageDomH = domW * a4Ratio;
+    // Giữ nguyên chế độ co gọn 1 trang A4 cho báo giá ngắn (<= 1.25 trang)
+    if (domH <= pageDomH * 1.25) {
+      return {
+        isSinglePage: true,
+        slices: [{
+          startY: 0,
+          endY: domH,
+          topMarginDom: 0,
+          repeatThead: false,
+          closeTableTop: false,
+          closeTableBottom: false
+        }]
+      };
+    }
+
+    const pxPerMm = domW / 210;
+    const topMarginNext = 10 * pxPerMm;      // Lề trên 10mm cho trang 2 trở đi
+    const bottomMarginAll = 12 * pxPerMm;    // Lề dưới 12mm (khoảng thở + số trang)
+    const theadH = theadRect ? theadRect.height : 0;
+    const usablePage1 = pageDomH - bottomMarginAll;
+
+    const sorted = (blocks || [])
+      .filter(b => b && b.bottom > b.top)
+      .slice()
+      .sort((a, b) => a.top - b.top || b.bottom - a.bottom);
+
+    const slices = [];
+    let curY = 0;
+    let pageIdx = 0;
+
+    while (curY < domH - 2 && pageIdx < 60) {
+      const hasTableRowsLeft = sorted.some(b => b.inItemsTable && b.bottom > curY + 4);
+      const startsInTableBody = Boolean(
+        pageIdx > 0 &&
+        tableRect &&
+        theadRect &&
+        curY >= theadRect.bottom - 1.5 &&
+        curY < tableRect.bottom - 4 &&
+        (hasTableRowsLeft || !sorted.some(b => b.inItemsTable))
+      );
+      const repeatThead = startsInTableBody;
+      const topMarginDom = pageIdx === 0 ? 0 : topMarginNext;
+      const availH = pageIdx === 0
+        ? usablePage1
+        : (pageDomH - topMarginNext - bottomMarginAll - (repeatThead ? theadH : 0));
+
+      const rawEnd = curY + Math.max(80, availH);
+      if (rawEnd >= domH - 2) {
+        slices.push({
+          startY: curY,
+          endY: domH,
+          topMarginDom,
+          repeatThead,
+          closeTableTop: startsInTableBody && !repeatThead,
+          closeTableBottom: false
+        });
+        break;
+      }
+
+      // Lùi điểm cắt về đúng đầu khối (tr / summary / footer+mộc đỏ) để không cắt ngang chữ hoặc con dấu
+      let cutY = rawEnd;
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        for (const blk of sorted) {
+          if (blk.top < cutY - 0.5 && blk.bottom > cutY + 0.5) {
+            if (blk.top > curY + 24) {
+              cutY = blk.top;
+              moved = true;
+              break;
+            }
+          }
+        }
+        // Chống tiêu đề khu vực / tiêu đề hệ (A./, E2...) nằm mồ côi ở cuối trang
+        let lastEnded = null;
+        for (const blk of sorted) {
+          if (blk.bottom <= cutY + 1.5 && blk.top >= curY - 0.5) {
+            if (!lastEnded || blk.bottom > lastEnded.bottom) {
+              lastEnded = blk;
+            }
+          }
+        }
+        if (lastEnded && lastEnded.isHeader && lastEnded.top > curY + 24) {
+          cutY = lastEnded.top;
+          moved = true;
+        }
+        if (!moved) break;
+      }
+
+      if (cutY <= curY + 24) {
+        cutY = rawEnd;
+      }
+
+      const endsInTableBody = Boolean(
+        tableRect &&
+        cutY > tableRect.top + 4 &&
+        cutY < tableRect.bottom - 2
+      );
+
+      slices.push({
+        startY: curY,
+        endY: cutY,
+        topMarginDom,
+        repeatThead,
+        closeTableTop: startsInTableBody && !repeatThead,
+        closeTableBottom: endsInTableBody
+      });
+
+      curY = cutY;
+      pageIdx++;
+    }
+
+    return { isSinglePage: false, slices };
+  }
+
+  function loadImgFromDataUrl(dataUrl) {
+    if (!dataUrl) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+  }
+
   async function exportActiveQuoteToPdf(btnEl = null, opts = {}) {
     const q = state.activeQuote;
     if (!q) {
@@ -7740,7 +7869,14 @@ const App = (() => {
     try {
       await ensureHtml2PdfLoaded();
 
-      // Tạo bản sao .kkvn-sheet với width: 100% để khớp chính xác trong khung 210mm của html2pdf (không bị cắt viền phải/trái)
+      const expState = getQuoteExportState(q);
+      // Mã 22(1): Báo giá căn bản tuyệt đối không vẽ watermark
+      const effectiveShowWatermark = expState.isBasic ? false : (state.printWatermark !== false);
+      const wmOpacity = Number(state.printWatermarkOpacity || 0.10);
+      const wmSizePx = Number(state.printWatermarkSize || 490);
+      const wmDataUrl = effectiveShowWatermark ? await getTransparentWatermarkDataUrl(wmOpacity) : null;
+
+      // Tạo bản sao .kkvn-sheet với width: 100% để khớp chính xác khung 210mm A4
       const clone = targetSheet.cloneNode(true);
       clone.style.zoom = '1';
       clone.style.width = '100%';
@@ -7751,19 +7887,11 @@ const App = (() => {
       clone.style.boxSizing = 'border-box';
       clone.style.background = '#ffffff';
 
-      // Đảm bảo Watermark Logo chìm giữa trang dùng ảnh PNG đã tách nền trắng & đúng độ mờ opacity để html2canvas vẽ chuẩn xác 100%
-      const wmImg = clone.querySelector('.kkvn-watermark-img');
-      if (wmImg) {
-        const wmOpacity = Number(state.printWatermarkOpacity || 0.10);
-        const wmDataUrl = await getTransparentWatermarkDataUrl(wmOpacity);
-        if (wmDataUrl) {
-          wmImg.setAttribute('src', wmDataUrl);
-          wmImg.style.opacity = '1';
-          wmImg.style.mixBlendMode = 'normal';
-        }
-      }
+      // Gỡ lớp watermark tĩnh khỏi clone để tự vẽ căn giữa sắc nét trên TỪNG trang PDF (không bị cắt đôi)
+      const wmLayerInClone = clone.querySelector('.kkvn-watermark-layer');
+      if (wmLayerInClone) wmLayerInClone.remove();
 
-      // Nhúng các ảnh Logo & Con dấu khác sang Base64 trên bản sao để html2canvas vẽ đầy đủ 100%
+      // Nhúng toàn bộ ảnh Logo & Con dấu sang Base64 trên bản sao để html2canvas vẽ đầy đủ 100%
       const imgs = Array.from(clone.querySelectorAll('img'));
       await Promise.all(imgs.map(async (img) => {
         const src = img.getAttribute('src');
@@ -7773,7 +7901,7 @@ const App = (() => {
         }
       }));
 
-      // Đưa scroll về (0, 0) trong lúc chụp canvas để tránh html2canvas bị lệch tọa độ khi trang đang cuộn
+      // Đưa scroll về (0, 0) để tránh html2canvas lệch tọa độ khi trang đang cuộn
       window.scrollTo(0, 0);
 
       const filename = makeSafeFileName(q, 'pdf');
@@ -7795,29 +7923,197 @@ const App = (() => {
         }
       };
 
-      const worker = window.html2pdf().set(opt).from(clone).toCanvas();
-      await worker;
+      const worker = window.html2pdf().set(opt).from(clone);
+      // Bước 1: Dựng container đúng chiều rộng A4 để đo chính xác tọa độ từng dòng bảng & khối Mộc đỏ
+      await worker.toContainer();
 
-      // Chuẩn hóa tỷ lệ khung Canvas A4 để toàn bộ tờ báo giá (kể cả khung Duyệt giá báo & Mộc đỏ ở đáy)
-      // vừa khít 1 trang A4 mà không bị cắt ngang viền dưới
-      const rawCanvas = worker.prop.canvas;
-      if (rawCanvas && rawCanvas.width > 0 && rawCanvas.height > 0) {
-        const a4Ratio = 297 / 210;
-        const maxSinglePageH = Math.floor(rawCanvas.width * a4Ratio);
-        if (rawCanvas.height > maxSinglePageH && rawCanvas.height <= maxSinglePageH * 1.28) {
-          const normCanvas = document.createElement('canvas');
-          normCanvas.height = rawCanvas.height + 16;
-          normCanvas.width = Math.ceil(normCanvas.height / a4Ratio);
-          const ctx = normCanvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, normCanvas.width, normCanvas.height);
-          const offsetX = Math.round((normCanvas.width - rawCanvas.width) / 2);
-          ctx.drawImage(rawCanvas, offsetX, 8);
-          worker.prop.canvas = normCanvas;
+      const sheetInContainer = worker.prop.container?.querySelector('.kkvn-sheet') || worker.prop.container?.firstElementChild;
+      let domW = 0;
+      let domH = 0;
+      let tableRect = null;
+      let theadRect = null;
+      const atomicBlocks = [];
+
+      if (sheetInContainer) {
+        const rootRect = sheetInContainer.getBoundingClientRect();
+        domW = rootRect.width;
+        domH = rootRect.height;
+
+        const relRect = (el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            top: Math.max(0, r.top - rootRect.top),
+            bottom: Math.max(0, r.bottom - rootRect.top),
+            left: Math.max(0, r.left - rootRect.left),
+            right: Math.max(0, r.right - rootRect.left),
+            width: r.width,
+            height: r.height
+          };
+        };
+
+        const itemsTable = sheetInContainer.querySelector('.kkvn-items-table');
+        if (itemsTable) {
+          tableRect = relRect(itemsTable);
+          const theadEl = itemsTable.querySelector('thead');
+          if (theadEl) theadRect = relRect(theadEl);
+          itemsTable.querySelectorAll('tbody > tr').forEach((tr) => {
+            const rr = relRect(tr);
+            if (rr.height > 0) {
+              atomicBlocks.push({
+                top: rr.top,
+                bottom: rr.bottom,
+                inItemsTable: true,
+                isHeader: tr.classList.contains('sec-header-row') || tr.classList.contains('system-header-row')
+              });
+            }
+          });
+        }
+
+        // Khối tổng tiền (Before TAX / VAT / After TAX) giữ nguyên không tách rời
+        sheetInContainer.querySelectorAll('.kkvn-summary-block, [class$="-summary-wrap"], [class$="-summary-table"]').forEach((el) => {
+          const rr = relRect(el);
+          if (rr.height > 0) atomicBlocks.push({ top: rr.top, bottom: rr.bottom, isHeader: false });
+        });
+
+        // Toàn bộ khối Ghi chú ①-⑦ + Duyệt giá báo + Phòng Kinh Doanh + Mộc đỏ & Chữ ký giữ nguyên 1 khối liền
+        const footerGrid = sheetInContainer.querySelector('.kkvn-footer-grid');
+        if (footerGrid) {
+          const rr = relRect(footerGrid);
+          if (rr.height > 0) atomicBlocks.push({ top: rr.top, bottom: rr.bottom, isHeader: false });
         }
       }
 
-      await worker.save();
+      // Bước 2: Chụp toàn bộ biểu mẫu sang Canvas 1 lần duy nhất (html2pdf tự dọn overlay sau khi chụp)
+      await worker.toCanvas();
+      const rawCanvas = worker.prop.canvas;
+      const wmImgObj = wmDataUrl ? await loadImgFromDataUrl(wmDataUrl) : null;
+
+      const drawWatermarkOnCanvas = (ctx, cW, cH, sX) => {
+        if (!effectiveShowWatermark || !wmImgObj || !wmImgObj.naturalWidth) return;
+        const drawW = Math.round(wmSizePx * sX);
+        const drawH = Math.round(drawW * (wmImgObj.naturalHeight / wmImgObj.naturalWidth));
+        const wx = Math.round((cW - drawW) / 2);
+        const wy = Math.round((cH - drawH) / 2);
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.drawImage(wmImgObj, wx, wy, drawW, drawH);
+        ctx.restore();
+      };
+
+      if (rawCanvas && rawCanvas.width > 0 && rawCanvas.height > 0 && domW > 0 && domH > 0) {
+        const a4Ratio = 297 / 210;
+        const plan = computeSmartPdfPageSlices({ domW, domH, blocks: atomicBlocks, tableRect, theadRect });
+
+        if (plan.isSinglePage) {
+          // Báo giá 1 trang: giữ nguyên chuẩn hóa co gọn vừa khít 1 trang A4
+          const maxSinglePageH = Math.floor(rawCanvas.width * a4Ratio);
+          let finalCanvas = rawCanvas;
+          let scaleX = rawCanvas.width / domW;
+          if (rawCanvas.height > maxSinglePageH) {
+            const normCanvas = document.createElement('canvas');
+            normCanvas.height = rawCanvas.height + 16;
+            normCanvas.width = Math.ceil(normCanvas.height / a4Ratio);
+            const ctx = normCanvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, normCanvas.width, normCanvas.height);
+            const offsetX = Math.round((normCanvas.width - rawCanvas.width) / 2);
+            ctx.drawImage(rawCanvas, offsetX, 8);
+            finalCanvas = normCanvas;
+            scaleX = rawCanvas.width / domW;
+          } else {
+            const fullA4 = document.createElement('canvas');
+            fullA4.width = rawCanvas.width;
+            fullA4.height = maxSinglePageH;
+            const ctx = fullA4.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, fullA4.width, fullA4.height);
+            ctx.drawImage(rawCanvas, 0, 0);
+            finalCanvas = fullA4;
+          }
+          drawWatermarkOnCanvas(finalCanvas.getContext('2d'), finalCanvas.width, finalCanvas.height, scaleX);
+          worker.prop.canvas = finalCanvas;
+          await worker.save();
+        } else {
+          // Báo giá nhiều trang: cắt theo đúng ranh giới dòng bảng & khối Mộc đỏ, lặp lại tiêu đề bảng <thead>, không cắt ngang chữ!
+          const scaleX = rawCanvas.width / domW;
+          const scaleY = rawCanvas.height / domH;
+          const pageW = rawCanvas.width;
+          const pageH = Math.floor(pageW * a4Ratio);
+          const totalPages = plan.slices.length;
+
+          const pageCanvas = document.createElement('canvas');
+          pageCanvas.width = pageW;
+          pageCanvas.height = pageH;
+          const pCtx = pageCanvas.getContext('2d');
+
+          const renderSliceToPage = (slice, pageIndex) => {
+            pCtx.fillStyle = '#ffffff';
+            pCtx.fillRect(0, 0, pageW, pageH);
+
+            let destY = Math.round(slice.topMarginDom * scaleY);
+            const borderPx = Math.max(1, Math.round(scaleY));
+
+            // Lặp lại tiêu đề bảng (STT | Chi Tiết | Đơn Vị | SL | Đơn giá | Thành Tiền | Ghi Chú) ở đầu trang 2+
+            if (slice.repeatThead && theadRect) {
+              const thSrcY = Math.max(0, Math.floor(theadRect.top * scaleY) - 1);
+              const thSrcH = Math.min(rawCanvas.height - thSrcY, Math.ceil(theadRect.height * scaleY) + 1);
+              if (thSrcH > 0) {
+                pCtx.drawImage(rawCanvas, 0, thSrcY, pageW, thSrcH, 0, destY, pageW, thSrcH);
+                destY += thSrcH;
+              }
+            }
+
+            const srcY = Math.max(0, Math.round(slice.startY * scaleY));
+            const srcH = Math.max(1, Math.min(rawCanvas.height - srcY, Math.round((slice.endY - slice.startY) * scaleY)));
+            const maxDrawH = Math.min(srcH, pageH - destY);
+            if (maxDrawH > 0) {
+              pCtx.drawImage(rawCanvas, 0, srcY, pageW, maxDrawH, 0, destY, pageW, maxDrawH);
+            }
+
+            // Đóng nét viền bảng sắc nét ở mép cắt trên/dưới khi bảng trải dài nhiều trang
+            if (tableRect) {
+              const tblX = Math.round(tableRect.left * scaleX);
+              const tblW = Math.round(tableRect.width * scaleX);
+              pCtx.fillStyle = '#000000';
+              if (slice.closeTableTop) {
+                pCtx.fillRect(tblX, destY, tblW, borderPx);
+              }
+              if (slice.closeTableBottom) {
+                pCtx.fillRect(tblX, Math.min(pageH - borderPx, destY + maxDrawH - borderPx), tblW, borderPx);
+              }
+            }
+
+            // Vẽ Watermark Logo chìm căn giữa mỗi trang (chỉ cho báo giá chính thức khi bật watermark)
+            drawWatermarkOnCanvas(pCtx, pageW, pageH, scaleX);
+
+            // Số trang tinh tế ở góc phải dưới cùng
+            pCtx.save();
+            pCtx.fillStyle = '#64748b';
+            pCtx.font = `${Math.round(9 * scaleY)}px "Times New Roman", serif`;
+            pCtx.textAlign = 'right';
+            pCtx.textBaseline = 'bottom';
+            const rightEdgeX = tableRect ? Math.round(tableRect.right * scaleX) : Math.round(pageW - 10 * (pageW / 210));
+            const footY = Math.round(pageH - 4.5 * (pageW / 210));
+            pCtx.fillText(`Trang ${pageIndex + 1} / ${totalPages}`, rightEdgeX, footY);
+            pCtx.restore();
+          };
+
+          // Khởi tạo jsPDF thông qua trang 1 rồi ghép các trang tiếp theo bằng đúng 1 canvas tái sử dụng
+          renderSliceToPage(plan.slices[0], 0);
+          worker.prop.canvas = pageCanvas;
+          await worker.toPdf();
+
+          for (let p = 1; p < totalPages; p++) {
+            renderSliceToPage(plan.slices[p], p);
+            worker.prop.pdf.addPage();
+            const imgData = pageCanvas.toDataURL('image/jpeg', 0.98);
+            worker.prop.pdf.addImage(imgData, 'jpeg', 0, 0, 210, 297);
+          }
+          worker.prop.pdf.save(filename);
+        }
+      } else {
+        await worker.save();
+      }
       toast(`Đã tải xuống file PDF: ${filename}`);
     } catch (err) {
       toast('Lỗi khi xuất file PDF: ' + (err.message || err));
