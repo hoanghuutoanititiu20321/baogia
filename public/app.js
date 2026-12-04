@@ -2019,6 +2019,7 @@ const App = (() => {
     const isCancelled = q.status === 'cancelled';
     const isSuperseded = q.status === 'superseded';
     const isPendingApproval = q.status === 'pending_approval';
+    const isOwnQuote = !q.id || Boolean(state.currentUser && q.created_by === state.currentUser.username);
     const canWithdraw = canUserWithdrawQuote(q);
     const canSendBasic = canUserSendBasicQuote(q);
     const canMarkSentOfficial = canUserMarkSent(q);
@@ -2157,8 +2158,8 @@ const App = (() => {
                   ${iconSvg('send')} Gửi Duyệt
                 </button>
               ` : ''}
-              ${!isBasic && canApprove && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
-                <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()" title="Lưu và tự phê duyệt báo giá chính thức (ghi lịch sử Giám đốc tự duyệt)">
+              ${!isBasic && canApprove && isOwnQuote && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
+                <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()" title="Lưu và tự phê duyệt báo giá chính thức của bạn (ghi lịch sử Giám đốc tự duyệt)">
                   ${iconSvg('checkCircle')} Tự Phê Duyệt
                 </button>
               ` : ''}
@@ -3115,7 +3116,7 @@ const App = (() => {
                 ${iconSvg('send')} Lưu & Gửi Duyệt
               </button>
             ` : ''}
-            ${!isBasic && canApprove && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
+            ${!isBasic && canApprove && isOwnQuote && (q.status === 'draft' || q.status === 'rejected' || !q.id) ? `
               <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()">
                 ${iconSvg('checkCircle')} Lưu & Tự Phê Duyệt
               </button>
@@ -5230,6 +5231,10 @@ const App = (() => {
     }
     if (!state.permissions.canApproveQuote) {
       toast('Tài khoản Sales không có quyền tự phê duyệt báo giá.');
+      return;
+    }
+    if (state.activeQuote?.id && state.activeQuote.created_by && state.activeQuote.created_by !== state.currentUser?.username) {
+      toast(`Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Vui lòng chờ @${state.activeQuote.created_by} gửi duyệt.`);
       return;
     }
     recalcActiveQuoteTotals();
@@ -8777,7 +8782,8 @@ xmlns="http://www.w3.org/TR/REC-html40">
         : `Người duyệt: ${displayApproverMain}`;
 
       const isSelfOwned = Boolean(state.currentUser && q.created_by === state.currentUser.username);
-      const canSelfApproveRow = !showingTrash && !isBasic && canApprove && (q.status === 'draft' || q.status === 'rejected') && (isSelfOwned || state.currentUser?.role === 'admin');
+      // Chỉ hiện nút Tự phê duyệt khi chính Giám đốc / Quản lý là người tạo báo giá (không hiện trên BG Đang soạn của Sales)
+      const canSelfApproveRow = !showingTrash && !isBasic && canApprove && (q.status === 'draft' || q.status === 'rejected') && isSelfOwned;
       const canApprovePendingRow = !showingTrash && !isBasic && canApprove && q.status === 'pending_approval';
 
       return `

@@ -977,12 +977,17 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: 'Báo giá căn bản không cần phê duyệt. Vui lòng dùng nút "Gửi báo giá".' });
         }
 
-        // Mã 20: Kiểm tra quyền chuyển trạng thái khi lưu
-        if (nextStatus === 'approved' && !perms.canApproveQuote) {
-          return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
+        // Mã 20 & Mục 24 (4/12): Kiểm tra quyền chuyển trạng thái khi lưu
+        if (nextStatus === 'approved') {
+          if (!perms.canApproveQuote) {
+            return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
+          }
+          if (!isCreator) {
+            return sendJson(res, 403, { error: `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Báo giá của @${existing.created_by} đang Đang soạn, vui lòng chờ người lập Gửi duyệt.` });
+          }
         }
         if (nextStatus === 'pending_approval' && perms.canApproveQuote) {
-          return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức, không cần gửi yêu cầu phê duyệt.' });
+          return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức của mình, không cần gửi yêu cầu phê duyệt.' });
         }
 
         // Mã 18: Optimistic Concurrency Control — kiểm tra version trước khi ghi đè
@@ -1645,9 +1650,22 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        // Mã 20: Phân quyền rõ giữa Sales (gửi duyệt) và Quản lý/Giám đốc (tự duyệt hoặc duyệt của Sales)
+        // Mã 20 & Mục 24 (4/12): Phân quyền rõ giữa Sales (gửi duyệt) và Quản lý/Giám đốc (chỉ tự duyệt BG của mình, hoặc duyệt BG của Sales đã Gửi duyệt)
         if ((nextStatus === 'approved' || nextStatus === 'rejected') && !perms.canApproveQuote) {
           return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
+        }
+
+        if (nextStatus === 'approved') {
+          const isCreator = existing.created_by === currentUser.username;
+          if (existing.status !== 'pending_approval' && !isCreator) {
+            return sendJson(res, 403, {
+              error: `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Báo giá của @${existing.created_by} đang ở trạng thái Đang soạn / Cần chỉnh sửa và chưa gửi duyệt.`
+            });
+          }
+        }
+
+        if (nextStatus === 'rejected' && existing.status !== 'pending_approval') {
+          return sendJson(res, 400, { error: 'Chỉ báo giá đang ở trạng thái Chờ duyệt mới có thể Yêu cầu chỉnh sửa.' });
         }
 
         if (nextStatus === 'pending_approval') {
@@ -1679,7 +1697,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         const isApproving = nextStatus === 'approved';
-        const isSelfApprove = isApproving && (existing.created_by === currentUser.username || existing.status === 'draft' || existing.status === 'rejected');
+        const isSelfApprove = isApproving && existing.created_by === currentUser.username;
         const keepApprovedInfo = nextStatus === 'sent';
         const approvedBy = isApproving ? currentUser.full_name : (keepApprovedInfo ? existing.approved_by : null);
         const approvedAt = isApproving ? nowVN() : (keepApprovedInfo ? existing.approved_at : null);
