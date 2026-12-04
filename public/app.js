@@ -5786,7 +5786,19 @@ const App = (() => {
     { id: 'emerald-teal', name: 'Mẫu 9', desc: 'Xanh Ngọc Lục Bảo', swatches: ['#0f766e', '#5eead4'] },
     { id: 'royal-indigo', name: 'Mẫu 10', desc: 'Xanh Chàm Châu Âu', swatches: ['#312e81', '#818cf8'] },
     { id: 'bronze-heritage', name: 'Mẫu 11', desc: 'Nâu Đồng Cổ Điển', swatches: ['#78350f', '#fde68a'] },
-    { id: 'slate-sidebar', name: 'Mẫu 12', desc: 'Cột Trái Hiện Đại', swatches: ['#0f172a', '#059669'] }
+    { id: 'slate-sidebar', name: 'Mẫu 12', desc: 'Cột Trái Hiện Đại', swatches: ['#0f172a', '#059669'] },
+
+    // 10 Mẫu Đằm · Trang Nhã · Chín Chắn (Đa dạng bố cục đầu trang & ghi chú/ký duyệt)
+    { id: 'calm-sage', name: 'Mẫu 13', desc: 'Xanh Rêu Nhật · Ghi chú khung 2 cột + Dải ký song song đáy trang', swatches: ['#4a6b5d', '#eaf1ed'], group: 'calm', calmLayout: 'framed-double', footerStyle: 'boxed-grid' },
+    { id: 'steel-slate', name: 'Mẫu 14', desc: 'Xanh Ghi Thép B2B · Ghi chú dạng bảng kỹ thuật kẻ ô gọn gàng', swatches: ['#475b70', '#ecf1f6'], group: 'calm', calmLayout: 'ledger-clean', footerStyle: 'table-spec' },
+    { id: 'kyoto-washi', name: 'Mẫu 15', desc: 'Kem Giấy Washi · Tiêu đề Nhật căn giữa + Thanh 4 điều khoản tóm tắt', swatches: ['#6b5e4c', '#f3efe7'], group: 'calm', calmLayout: 'centered-japanese', footerStyle: 'washi-kpi' },
+    { id: 'dusty-navy', name: 'Mẫu 16', desc: 'Xanh Lam Phấn · Dải tiêu đề đầu thư + Ghi chú kẻ nét thanh mảnh', swatches: ['#334e68', '#e8eff5'], group: 'calm', calmLayout: 'letterhead-classic', footerStyle: 'lined-split' },
+    { id: 'pine-heritage', name: 'Mẫu 17', desc: 'Xanh Thông KKVN · Ghi chú khung 2 cột + Ô duyệt & Mộc cân đối', swatches: ['#2f5241', '#e8f1ec'], group: 'calm', calmLayout: 'classic-serene', footerStyle: 'boxed-grid' },
+    { id: 'warm-taupe', name: 'Mẫu 18', desc: 'Nâu Trà Cổ Điển · Thanh tóm tắt 4 điều khoản + Khung duyệt rộng đáy trang', swatches: ['#6c584c', '#f2eeeb'], group: 'calm', calmLayout: 'centered-japanese', footerStyle: 'washi-kpi' },
+    { id: 'mist-celadon', name: 'Mẫu 19', desc: 'Xanh Ngọc Gốm Nhật · 2 thẻ điều khoản bo góc + Khối ký đối xứng', swatches: ['#3d6b6e', '#e9f2f2'], group: 'calm', calmLayout: 'airy-minimal', footerStyle: 'dual-cards' },
+    { id: 'charcoal-linen', name: 'Mẫu 20', desc: 'Xám Chì Kiến Trúc · Bảng điều khoản kỹ thuật chuẩn in laser', swatches: ['#434b54', '#eef0f2'], group: 'calm', calmLayout: 'ledger-clean', footerStyle: 'table-spec' },
+    { id: 'muted-bordeaux', name: 'Mẫu 21', desc: 'Đỏ Nâu Rượu Vang Trầm · Dải đầu thư trang trọng + Ghi chú kẻ mảnh', swatches: ['#6e3b42', '#f5edef'], group: 'calm', calmLayout: 'letterhead-classic', footerStyle: 'lined-split' },
+    { id: 'nordic-moss', name: 'Mẫu 22', desc: 'Xanh Ô Liu Xám · 2 thẻ điều khoản thoáng sạch + Khối ký đối xứng', swatches: ['#55604e', '#eef1ea'], group: 'calm', calmLayout: 'airy-minimal', footerStyle: 'dual-cards' }
   ];
 
   function savePrintPrefs() {
@@ -5879,7 +5891,7 @@ const App = (() => {
     });
   }
 
-  function buildFooterNotesAndSignHtml(q, t, stampInfo) {
+  function buildFooterNotesAndSignHtml(q, t, stampInfo, footerStyle = 'classic') {
     const mode = stampInfo?.mode || 'none';
     let signContentHtml = '';
     if (mode === 'small') {
@@ -5908,6 +5920,390 @@ const App = (() => {
           <div class="kkvn-unapproved-sign-placeholder">
             <div>${esc(stampInfo?.blockReason || 'Cần Giám đốc duyệt trước khi xuất')}</div>
             <div style="font-size:7.5pt;font-weight:500;margin-top:4px;color:#7f1d1d;">(Chưa đóng dấu &amp; chưa có chữ ký Giám đốc)</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const valDays = esc(t.validity_days ?? 30);
+    const delPlaceVi = esc(t.delivery_place_vi || 'Tại chân công trình');
+    const delPlaceJp = esc(t.delivery_place_jp || '工事現場で引き渡し');
+    const delDays = esc(t.delivery_days ?? q.lead_time_days ?? 180);
+    const warMonths = esc(t.warranty_months ?? 12);
+    const note5Html = `<div class="${t.note_5_highlight ? 'kkvn-note-red' : ''}" style="white-space:pre-line;">${esc(t.note_5_vi || '')}</div>`;
+    const paymentHtml = (t.payment_lines || []).map(pl => `<div>${esc(pl)}</div>`).join('');
+    const bankNameAcc = esc(t.bank_account_name_vi || 'KYOWA KAKO VIETNAM CO.,LTD');
+    const bankAccNo = esc(t.bank_account_no || '3680022466');
+    const bankBranch = esc(t.bank_name_vi || 'BIDV Bank - Tan Binh Branch, HCMC');
+
+    // FOOTER A (boxed-grid): Khung điều khoản thương mại 2 cột toàn khổ + Dải ký duyệt song song đáy trang
+    if (footerStyle === 'boxed-grid') {
+      return `
+        <div class="kkvn-footer-grid calm-footer-stack">
+          <div class="calm-footer-band calm-terms-box">
+            <div class="calm-sec-heading">
+              <span>記 ĐIỀU KHOẢN &amp; GHI CHÚ THƯƠNG MẠI</span>
+              <span class="jp">取引条件・備考</span>
+            </div>
+            <div class="calm-terms-2col">
+              <div class="calm-terms-col">
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">①</span>
+                  <div><strong>Thời hạn báo giá</strong><div class="calm-jp-sub">見積の有効期限</div></div>
+                  <div><strong>${valDays}</strong> ngày <span class="calm-jp-sub">/ ${valDays} 日間</span></div>
+                </div>
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">②</span>
+                  <div><strong>Địa điểm giao</strong><div class="calm-jp-sub">Delivery先</div></div>
+                  <div>${delPlaceVi}<div class="calm-jp-sub">${delPlaceJp}</div></div>
+                </div>
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">③</span>
+                  <div><strong>Thời gian giao</strong><div class="calm-jp-sub">納期</div></div>
+                  <div><strong>${delDays}</strong> Ngày (từ khi nhận cọc)<div class="calm-jp-sub">${delDays} 日間 (頭金を受けてから)</div></div>
+                </div>
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">④</span>
+                  <div><strong>Bảo hành</strong><div class="calm-jp-sub">保証期間</div></div>
+                  <div><strong>${warMonths}</strong> Tháng (từ khi giao hàng)<div class="calm-jp-sub">${warMonths} か月（設置後から計算）</div></div>
+                </div>
+              </div>
+              <div class="calm-terms-col right">
+                ${t.note_5_vi ? `
+                  <div style="display:flex;gap:5px;padding-bottom:4px;border-bottom:0.6px dotted var(--calm-border);margin-bottom:4px;">
+                    <span class="calm-note-num">⑤</span>
+                    <div>${note5Html}</div>
+                  </div>
+                ` : ''}
+                <div style="display:flex;gap:5px;padding-bottom:4px;border-bottom:0.6px dotted var(--calm-border);margin-bottom:4px;">
+                  <span class="calm-note-num">⑥</span>
+                  <div>
+                    <div><strong>Phương pháp thanh toán</strong> <span class="calm-jp-sub">支払方法</span></div>
+                    <div style="margin-top:2px;">${paymentHtml}</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:5px;">
+                  <span class="calm-note-num">⑦</span>
+                  <div style="flex:1;">
+                    <div><strong>Thông tin tài khoản</strong> <span class="calm-jp-sub">記銀行口座</span></div>
+                    <div class="calm-bank-card">
+                      <div class="calm-bank-row"><span class="calm-bank-lbl">Chủ TK 口座名義:</span><span>${bankNameAcc}</span></div>
+                      <div class="calm-bank-row"><span class="calm-bank-lbl">Số TK 口座番号:</span><strong style="color:var(--calm-ink);">${bankAccNo}</strong></div>
+                      <div class="calm-bank-row"><span class="calm-bank-lbl">Ngân hàng 銀行名:</span><span>${bankBranch}</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="calm-footer-band calm-dual-sign">
+            <div class="calm-sign-panel cust-approve">
+              <div>
+                <div class="calm-sign-title">見積承認 DUYỆT GIÁ BÁO</div>
+              </div>
+              <div class="calm-approve-date">
+                <span>Ngày / 日: &nbsp; ……… / ……… / 202…</span>
+                <span>Ký tên / 署名</span>
+              </div>
+            </div>
+            <div class="calm-sign-panel">
+              <div class="calm-sign-title">営業部 PHÒNG KINH DOANH · KYOWA KAKO VN</div>
+              ${signContentHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // FOOTER B (table-spec): Bảng điều khoản kẻ ô kỹ thuật chuẩn xác (64%) + Cột Ký & Duyệt bên phải (36%)
+    if (footerStyle === 'table-spec') {
+      return `
+        <div class="kkvn-footer-grid calm-footer-table-grid">
+          <div class="calm-footer-band">
+            <table class="calm-spec-table">
+              <thead>
+                <tr>
+                  <th colspan="2">記 GHI CHÚ &amp; ĐIỀU KHOẢN THƯƠNG MẠI <span style="font-weight:400;font-size:8pt;color:var(--calm-muted);float:right;">取引条件・備考</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="lbl">① Hiệu lực BG<div class="calm-jp-sub">見積有効期限</div></td>
+                  <td><strong>${valDays} ngày</strong> <span class="calm-jp-sub">/ ${valDays} 日間</span></td>
+                </tr>
+                <tr>
+                  <td class="lbl">② Giao hàng tại<div class="calm-jp-sub">Delivery先</div></td>
+                  <td>${delPlaceVi} <span class="calm-jp-sub">/ ${delPlaceJp}</span></td>
+                </tr>
+                <tr>
+                  <td class="lbl">③ Tiến độ giao<div class="calm-jp-sub">納期</div></td>
+                  <td><strong>${delDays} Ngày</strong> (Tính từ khi nhận cọc)<div class="calm-jp-sub">${delDays} 日間 (頭金を受けてから)</div></td>
+                </tr>
+                <tr>
+                  <td class="lbl">④ Bảo hành<div class="calm-jp-sub">保証期間</div></td>
+                  <td><strong>${warMonths} Tháng</strong> (Tính từ khi giao hàng)<div class="calm-jp-sub">${warMonths} か月（設置後から計算）</div></td>
+                </tr>
+                ${t.note_5_vi ? `
+                  <tr>
+                    <td class="lbl">⑤ Lưu ý kỹ thuật<div class="calm-jp-sub">特記事項</div></td>
+                    <td>${note5Html}</td>
+                  </tr>
+                ` : ''}
+                <tr>
+                  <td class="lbl">⑥ Thanh toán<div class="calm-jp-sub">支払方法</div></td>
+                  <td>${paymentHtml}</td>
+                </tr>
+                <tr>
+                  <td class="lbl">⑦ Tài khoản NH<div class="calm-jp-sub">記銀行口座</div></td>
+                  <td style="background:var(--calm-tint-soft);">
+                    <div><strong>${bankNameAcc}</strong></div>
+                    <div>STK 口座番号: <strong style="color:var(--calm-ink);">${bankAccNo}</strong></div>
+                    <div class="calm-jp-sub" style="color:#334155;">Ngân hàng 銀行名: ${bankBranch}</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="calm-footer-band calm-right-stack">
+            <div class="calm-sign-panel" style="flex:1;">
+              <div class="calm-sign-title">営業部 Phòng Kinh Doanh</div>
+              ${signContentHtml}
+            </div>
+            <div class="calm-sign-panel cust-approve" style="min-height:76px;">
+              <div>
+                <div class="calm-sign-title" style="font-size:8.6pt;">見積承認 Duyệt giá báo</div>
+              </div>
+              <div class="calm-approve-date">
+                <span>…… / …… / 202…</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // FOOTER C (washi-kpi): Dải 4 ô điều khoản chính trên cùng + Lưu ý/Thanh toán/NH bên trái & Mộc phải + Thanh duyệt rộng đáy trang
+    if (footerStyle === 'washi-kpi') {
+      return `
+        <div class="kkvn-footer-grid calm-footer-stack">
+          <div class="calm-footer-band calm-kpi-strip">
+            <div class="calm-kpi-cell">
+              <div class="k-lbl">① HIỆU LỰC BÁO GIÁ</div>
+              <div class="k-val">${valDays} ngày</div>
+              <div class="calm-jp-sub">有効期限: ${valDays} 日間</div>
+            </div>
+            <div class="calm-kpi-cell">
+              <div class="k-lbl">② ĐỊA ĐIỂM GIAO HÀNG</div>
+              <div class="k-val" style="font-size:8.5pt;">${delPlaceVi}</div>
+              <div class="calm-jp-sub">${delPlaceJp}</div>
+            </div>
+            <div class="calm-kpi-cell">
+              <div class="k-lbl">③ THỜI GIAN GIAO</div>
+              <div class="k-val">${delDays} ngày (từ cọc)</div>
+              <div class="calm-jp-sub">納期: ${delDays} 日間</div>
+            </div>
+            <div class="calm-kpi-cell">
+              <div class="k-lbl">④ BẢO HÀNH</div>
+              <div class="k-val">${warMonths} tháng</div>
+              <div class="calm-jp-sub">保証期間: ${warMonths} か月</div>
+            </div>
+          </div>
+
+          <div class="calm-footer-band calm-washi-mid">
+            <div style="font-size:8.7pt;line-height:1.45;">
+              ${t.note_5_vi ? `
+                <div style="display:flex;gap:6px;margin-bottom:5px;">
+                  <span class="calm-note-num">⑤</span>
+                  <div>${note5Html}</div>
+                </div>
+              ` : ''}
+              <div style="display:flex;gap:6px;margin-bottom:5px;">
+                <span class="calm-note-num">⑥</span>
+                <div>
+                  <div><strong>Phương pháp thanh toán</strong> <span class="calm-jp-sub">支払方法</span></div>
+                  <div style="margin-top:2px;">${paymentHtml}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <span class="calm-note-num">⑦</span>
+                <div style="flex:1;">
+                  <div><strong>Thông tin tài khoản ngân hàng</strong> <span class="calm-jp-sub">記銀行口座</span></div>
+                  <div class="calm-bank-card">
+                    <div class="calm-bank-row"><span class="calm-bank-lbl">Tên TK 口座名義:</span><span>${bankNameAcc}</span></div>
+                    <div class="calm-bank-row"><span class="calm-bank-lbl">Số TK 口座番号:</span><strong style="color:var(--calm-ink);">${bankAccNo}</strong></div>
+                    <div class="calm-bank-row"><span class="calm-bank-lbl">Ngân hàng 銀行名:</span><span>${bankBranch}</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="calm-sign-panel">
+              <div class="calm-sign-title">営業部 Phòng Kinh Doanh</div>
+              ${signContentHtml}
+            </div>
+          </div>
+
+          <div class="calm-footer-band calm-wide-approval">
+            <div>
+              <strong style="color:var(--calm-ink);">見積承認 DUYỆT GIÁ BÁO</strong>
+            </div>
+            <div style="text-align:right;white-space:nowrap;color:var(--calm-muted);font-weight:700;">
+              Ngày / 日: &nbsp;&nbsp; …… / …… / 202…
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // FOOTER D (lined-split): Danh sách ghi chú kẻ nét ngang tinh tế (62%) + Cột Mộc & Thẻ Ngân Hàng cân đối (38%)
+    if (footerStyle === 'lined-split') {
+      return `
+        <div class="kkvn-footer-grid calm-lined-grid">
+          <div class="calm-footer-band">
+            <div style="font-size:9.2pt;font-weight:700;color:var(--calm-ink);border-bottom:1.4px solid var(--calm-primary);padding-bottom:3px;margin-bottom:3px;">
+              記 GHI CHÚ &amp; ĐIỀU KHOẢN <span class="calm-jp-sub" style="float:right;">備考・条件</span>
+            </div>
+            <div class="calm-lined-item">
+              <span class="calm-note-num">①</span>
+              <div><strong>Thời hạn BG</strong><div class="calm-jp-sub">見積有効期限</div></div>
+              <div><strong>${valDays} ngày</strong> <span class="calm-jp-sub">/ ${valDays} 日間</span></div>
+            </div>
+            <div class="calm-lined-item">
+              <span class="calm-note-num">②</span>
+              <div><strong>Địa điểm giao</strong><div class="calm-jp-sub">Delivery先</div></div>
+              <div>${delPlaceVi}<div class="calm-jp-sub">${delPlaceJp}</div></div>
+            </div>
+            <div class="calm-lined-item">
+              <span class="calm-note-num">③</span>
+              <div><strong>Thời gian giao</strong><div class="calm-jp-sub">納期</div></div>
+              <div><strong>${delDays} Ngày</strong> (từ khi nhận cọc)<div class="calm-jp-sub">${delDays} 日間 (頭金を受けてから)</div></div>
+            </div>
+            <div class="calm-lined-item">
+              <span class="calm-note-num">④</span>
+              <div><strong>Bảo hành</strong><div class="calm-jp-sub">保証期間</div></div>
+              <div><strong>${warMonths} Tháng</strong> (từ khi giao hàng)<div class="calm-jp-sub">${warMonths} か月（設置後から計算）</div></div>
+            </div>
+            ${t.note_5_vi ? `
+              <div class="calm-lined-item">
+                <span class="calm-note-num">⑤</span>
+                <div><strong>Lưu ý</strong><div class="calm-jp-sub">特記事項</div></div>
+                <div>${note5Html}</div>
+              </div>
+            ` : ''}
+            <div class="calm-lined-item">
+              <span class="calm-note-num">⑥</span>
+              <div><strong>Thanh toán</strong><div class="calm-jp-sub">支払方法</div></div>
+              <div>${paymentHtml}</div>
+            </div>
+            <div class="kkvn-approval-box" style="width:100%;height:58px;margin-top:8px;">
+              <div style="display:flex;justify-content:space-between;">
+                <span>見積承認 Duyệt giá báo</span>
+                <span style="font-weight:400;color:var(--calm-muted);">…… / …… / 202…</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="calm-footer-band calm-right-stack">
+            <div class="calm-sign-panel">
+              <div class="calm-sign-title">営業部 Phòng Kinh Doanh</div>
+              ${signContentHtml}
+            </div>
+            <div class="calm-bank-card" style="margin-top:0;padding:7px 9px;">
+              <div style="font-weight:700;color:var(--calm-ink);margin-bottom:3px;border-bottom:0.75px solid var(--calm-border);padding-bottom:2px;">
+                ⑦ Tài khoản ngân hàng <span class="calm-jp-sub">記銀行口座</span>
+              </div>
+              <div><span class="calm-bank-lbl">Chủ TK:</span> <strong>${bankNameAcc}</strong></div>
+              <div><span class="calm-bank-lbl">Số TK:</span> <strong style="color:var(--calm-ink);font-size:9.3pt;">${bankAccNo}</strong></div>
+              <div><span class="calm-bank-lbl">Ngân hàng:</span> ${bankBranch}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // FOOTER E (dual-cards): 2 thẻ điều khoản bo góc độc lập + Khối ký duyệt đối xứng đáy trang
+    if (footerStyle === 'dual-cards') {
+      return `
+        <div class="kkvn-footer-grid calm-footer-stack">
+          <div class="calm-footer-band calm-cards-2col">
+            <div class="calm-term-card">
+              <div class="calm-sec-heading">
+                <span>①–⑤ Giao nhận, Bảo hành &amp; Lưu ý</span>
+                <span class="jp">納期・保証</span>
+              </div>
+              <div class="calm-term-card-body">
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">①</span>
+                  <strong>Hiệu lực BG</strong>
+                  <span><strong>${valDays} ngày</strong> <span class="calm-jp-sub">(${valDays} 日間)</span></span>
+                </div>
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">②</span>
+                  <strong>Địa điểm giao</strong>
+                  <span>${delPlaceVi} <span class="calm-jp-sub">/ ${delPlaceJp}</span></span>
+                </div>
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">③</span>
+                  <strong>Thời gian giao</strong>
+                  <span><strong>${delDays} ngày</strong> (từ cọc) <span class="calm-jp-sub">/ ${delDays} 日間</span></span>
+                </div>
+                <div class="calm-kv-row">
+                  <span class="calm-note-num">④</span>
+                  <strong>Bảo hành</strong>
+                  <span><strong>${warMonths} tháng</strong> (từ giao hàng) <span class="calm-jp-sub">/ ${warMonths} か月</span></span>
+                </div>
+                ${t.note_5_vi ? `
+                  <div style="display:flex;gap:5px;padding-top:4px;">
+                    <span class="calm-note-num">⑤</span>
+                    <div>${note5Html}</div>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="calm-term-card">
+              <div class="calm-sec-heading">
+                <span>⑥–⑦ Thanh toán &amp; Tài khoản NH</span>
+                <span class="jp">支払・銀行口座</span>
+              </div>
+              <div class="calm-term-card-body">
+                <div style="display:flex;gap:5px;padding-bottom:5px;border-bottom:0.8px dashed var(--calm-border);margin-bottom:5px;">
+                  <span class="calm-note-num">⑥</span>
+                  <div>
+                    <strong>Phương pháp thanh toán</strong> <span class="calm-jp-sub">支払方法</span>
+                    <div style="margin-top:2px;">${paymentHtml}</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:5px;">
+                  <span class="calm-note-num">⑦</span>
+                  <div style="flex:1;">
+                    <strong>Thông tin chuyển khoản</strong> <span class="calm-jp-sub">記銀行口座</span>
+                    <div class="calm-bank-card">
+                      <div><strong>${bankNameAcc}</strong></div>
+                      <div>STK: <strong style="color:var(--calm-ink);">${bankAccNo}</strong></div>
+                      <div class="calm-jp-sub" style="color:#334155;">${bankBranch}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="calm-footer-band calm-sym-sign">
+            <div class="calm-sym-col left">
+              <div>
+                <div class="calm-sign-title">見積承認 DUYỆT BÁO GIÁ</div>
+              </div>
+              <div class="calm-approve-date">
+                <span>Ngày / 日: …… / …… / 202…</span>
+              </div>
+            </div>
+            <div class="calm-sym-col">
+              <div class="calm-sign-title">営業部 PHÒNG KINH DOANH · KYOWA KAKO VN</div>
+              ${signContentHtml}
+            </div>
           </div>
         </div>
       `;
@@ -6597,7 +6993,8 @@ const App = (() => {
       </table>
     `;
 
-    const footerHtml = buildFooterNotesAndSignHtml(q, t, stampInfo);
+    const activeTplObj = PRINT_TEMPLATES.find(x => x.id === tpl) || PRINT_TEMPLATES[0];
+    const footerHtml = buildFooterNotesAndSignHtml(q, t, stampInfo, activeTplObj.footerStyle || 'classic');
 
     const watermarkLayerHtml = showWatermark ? `
       <div class="kkvn-watermark-layer" aria-hidden="true">
@@ -6611,7 +7008,280 @@ const App = (() => {
 
     let sheetBodyHtml = '';
 
-    if (tpl === 'executive') {
+    if (activeTplObj.group === 'calm') {
+      const calmLayout = activeTplObj.calmLayout || 'framed-double';
+      const calmSummaryHtml = `
+        <div class="calm-summary-wrap">
+          <table class="calm-summary-table">
+            ${anySecSubtotal ? `
+              <tr>
+                <td><strong>${esc(t.total_label_before_tax || 'Total (A) + (B) - Before TAX')}</strong></td>
+                <td style="text-align:right;font-weight:700;">${fmtPdfNum(q.subtotal_before_tax)} VND</td>
+              </tr>
+            ` : ''}
+            <tr>
+              <td><strong>TAX VAT (${Number(q.vat_percent || 0)}%)</strong></td>
+              <td style="text-align:right;font-weight:700;">${q.vat_amount > 0 ? fmtPdfNum(q.vat_amount) + ' VND' : '-'}</td>
+            </tr>
+            <tr class="grand-row">
+              <td>TỔNG CỘNG (After TAX)</td>
+              <td style="text-align:right;">${fmtPdfNum(q.total_after_tax)} VND</td>
+            </tr>
+          </table>
+        </div>
+      `;
+
+      const calmProjectHtml = `
+        <div class="calm-project-band">
+          <div class="kkvn-meta-row"><span style="min-width:142px;color:var(--calm-muted);">プロジェクト Dự Án :</span><strong style="color:var(--calm-ink);">${esc(q.project_name || '')}</strong></div>
+          <div class="kkvn-meta-row"><span style="min-width:142px;color:var(--calm-muted);">設置先 Nơi lắp đặt :</span><span>${esc(q.install_location || '')}</span></div>
+          <div class="kkvn-meta-row"><span style="min-width:142px;color:var(--calm-muted);">納期 Thời gian đặt hàng :</span><span><strong>${esc(q.lead_time_days || 180)}</strong> &nbsp; 日間 ${esc(q.lead_time_note || 'Ngày (kể từ ngày nhận cọc)')}</span></div>
+        </div>
+      `;
+
+      if (calmLayout === 'framed-double') {
+        sheetBodyHtml = `
+          <div class="kkvn-sheet-content">
+            <div class="calm-double-rule"></div>
+            <div class="calm-header-framed">
+              <div>
+                <img src="/assets/kkvn_logo.jpg" alt="KKVN" class="calm-logo-img">
+                <div class="calm-company-mini">KYOWA KAKO VIET NAM CO., LTD</div>
+              </div>
+              <div style="text-align:center;">
+                <h1 class="calm-doc-title">${esc(q.doc_title || '御見積 BÁO GIÁ')}</h1>
+                <div class="calm-doc-sub">QUOTATION · PROPOSAL</div>
+              </div>
+              <div class="calm-meta-box">
+                <div><span style="color:var(--calm-muted);">Số / No.:</span> <strong>${esc(q.quote_number)}</strong></div>
+                <div><span style="color:var(--calm-muted);">Ngày:</span> <strong>${esc(formatDateDMY(q.quote_date))}</strong></div>
+                <div><span style="color:var(--calm-muted);">Rev:</span> <strong>${String(q.revision || 1).padStart(2, '0')}</strong></div>
+              </div>
+            </div>
+
+            <div class="calm-party-split">
+              <div class="calm-party-col">
+                <div class="calm-kicker">Kính gửi / Customer</div>
+                <div class="calm-party-name cust">${esc(q.customer_name)}</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.customer_address || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">電話番号 Điện thoại</span><span class="kkvn-info-val">${esc(q.customer_phone || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">連絡先 Liên hệ</span><span class="kkvn-info-val">${esc(q.customer_contact || '—')}</span></div>
+              </div>
+              <div class="calm-party-col right">
+                <div class="calm-kicker">Đơn vị báo giá / Supplier</div>
+                <div class="calm-party-name">KYOWA KAKO VIET NAM CO., LTD</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.kkvn_address || '')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">承認者 Người duyệt</span><span class="kkvn-info-val bold-italic">${esc(q.approver_name)} ${esc(q.approver_phone)}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">担当者 Đảm trách</span><span class="kkvn-info-val bold-italic">${esc(q.pic_name)} ${esc(q.pic_phone)}</span></div>
+              </div>
+            </div>
+
+            ${calmProjectHtml}
+            ${itemsTableHtml}
+            ${calmSummaryHtml}
+            ${footerHtml}
+          </div>
+        `;
+      } else if (calmLayout === 'ledger-clean') {
+        sheetBodyHtml = `
+          <div class="kkvn-sheet-content">
+            <div class="calm-header-ledger">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <img src="/assets/kkvn_logo.jpg" alt="KKVN" class="calm-logo-img">
+                <div>
+                  <h1 class="calm-doc-title" style="font-size:15.5pt;">${esc(q.doc_title || '御見積 BÁO GIÁ')}</h1>
+                  <div class="calm-company-mini" style="margin-top:1px;">KYOWA KAKO VIET NAM CO., LTD · QUOTATION</div>
+                </div>
+              </div>
+              <div class="calm-meta-box">
+                <div><span style="color:var(--calm-muted);">Số BG:</span> <strong>${esc(q.quote_number)}</strong></div>
+                <div><span style="color:var(--calm-muted);">Ngày lập:</span> <strong>${esc(formatDateDMY(q.quote_date))}</strong> · Rev <strong>${String(q.revision || 1).padStart(2, '0')}</strong></div>
+              </div>
+            </div>
+
+            <div class="calm-party-cards">
+              <div class="calm-party-card cust">
+                <div class="calm-kicker">Kính gửi / Customer</div>
+                <div class="calm-party-name cust">${esc(q.customer_name)}</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.customer_address || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">電話番号 Điện thoại</span><span class="kkvn-info-val">${esc(q.customer_phone || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">連絡先 Liên hệ</span><span class="kkvn-info-val">${esc(q.customer_contact || '—')}</span></div>
+              </div>
+              <div class="calm-party-card">
+                <div class="calm-kicker">Nhà cung cấp / Supplier</div>
+                <div class="calm-party-name">KYOWA KAKO VIET NAM CO., LTD</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.kkvn_address || '')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">承認者 Người duyệt</span><span class="kkvn-info-val bold-italic">${esc(q.approver_name)} ${esc(q.approver_phone)}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">担当者 Đảm trách</span><span class="kkvn-info-val bold-italic">${esc(q.pic_name)} ${esc(q.pic_phone)}</span></div>
+              </div>
+            </div>
+
+            ${calmProjectHtml}
+            ${itemsTableHtml}
+            ${calmSummaryHtml}
+            ${footerHtml}
+          </div>
+        `;
+      } else if (calmLayout === 'classic-serene') {
+        sheetBodyHtml = `
+          <div class="kkvn-sheet-content">
+            <div class="calm-header-serene">
+              <div>
+                <img src="/assets/kkvn_logo.jpg" alt="KKVN" class="calm-logo-img">
+                <div style="font-size:9pt;font-weight:700;color:var(--calm-primary);margin-top:3px;">${formatQuoteNumberSplit(q.quote_number)}</div>
+              </div>
+              <div style="text-align:center;">
+                <h1 class="calm-doc-title">${esc(q.doc_title || '御見積 BÁO GIÁ')}</h1>
+              </div>
+              <div style="text-align:right;font-size:9.5pt;color:var(--calm-ink);font-weight:700;">
+                <div>${esc(formatDateDMY(q.quote_date))}</div>
+                <div style="font-size:8pt;font-weight:400;color:var(--calm-muted);margin-top:2px;">Rev ${String(q.revision || 1).padStart(2, '0')}</div>
+              </div>
+            </div>
+
+            <div class="calm-party-serene">
+              <div>
+                <div class="calm-serene-title cust">${esc(q.customer_name)}</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.customer_address || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">電話番号 Điện thoại</span><span class="kkvn-info-val">${esc(q.customer_phone || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">連絡先 Liên hệ</span><span class="kkvn-info-val">${esc(q.customer_contact || '—')}</span></div>
+              </div>
+              <div>
+                <div class="calm-serene-title">KYOWA KAKO VIET NAM CO., LTD</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.kkvn_address || '')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">承認者 Người duyệt</span><span class="kkvn-info-val bold-italic">${esc(q.approver_name)} ${esc(q.approver_phone)}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">担当者 Đảm trách</span><span class="kkvn-info-val bold-italic">${esc(q.pic_name)} ${esc(q.pic_phone)}</span></div>
+              </div>
+            </div>
+
+            ${calmProjectHtml}
+            ${itemsTableHtml}
+            ${calmSummaryHtml}
+            ${footerHtml}
+          </div>
+        `;
+      } else if (calmLayout === 'letterhead-classic') {
+        sheetBodyHtml = `
+          <div class="kkvn-sheet-content">
+            <div class="calm-letterhead-strip">
+              <img src="/assets/kkvn_logo.jpg" alt="KKVN" class="calm-logo-img">
+              <div class="calm-letterhead-addr">
+                <div><strong>KYOWA KAKO VIET NAM CO., LTD</strong></div>
+                <div>${esc(q.kkvn_address || '')}</div>
+                <div>承認者: ${esc(q.approver_name)} (${esc(q.approver_phone)}) &nbsp;|&nbsp; 担当者: ${esc(q.pic_name)} (${esc(q.pic_phone)})</div>
+              </div>
+            </div>
+
+            <div class="calm-title-band">
+              <div>
+                <h1 class="calm-doc-title" style="font-size:16pt;">${esc(q.doc_title || '御見積 BÁO GIÁ')}</h1>
+              </div>
+              <div style="text-align:right;font-size:9pt;color:var(--calm-ink);">
+                Số / No.: <strong>${esc(q.quote_number)}</strong> &nbsp;·&nbsp; Ngày: <strong>${esc(formatDateDMY(q.quote_date))}</strong> &nbsp;·&nbsp; Rev <strong>${String(q.revision || 1).padStart(2, '0')}</strong>
+              </div>
+            </div>
+
+            <div class="calm-party-split">
+              <div class="calm-party-col">
+                <div class="calm-kicker">Kính gửi / Customer</div>
+                <div class="calm-party-name cust">${esc(q.customer_name)}</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.customer_address || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">電話番号 Điện thoại</span><span class="kkvn-info-val">${esc(q.customer_phone || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">連絡先 Liên hệ</span><span class="kkvn-info-val">${esc(q.customer_contact || '—')}</span></div>
+              </div>
+              <div class="calm-party-col right">
+                <div class="calm-kicker">Thông tin Dự án / Project</div>
+                <div class="calm-party-name">${esc(q.project_name || '—')}</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">設置先 Nơi lắp đặt</span><span class="kkvn-info-val">${esc(q.install_location || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">納期 Thời gian giao</span><span class="kkvn-info-val"><strong>${esc(q.lead_time_days || 180)}</strong> 日間 ${esc(q.lead_time_note || 'Ngày (kể từ ngày nhận cọc)')}</span></div>
+              </div>
+            </div>
+
+            ${itemsTableHtml}
+            ${calmSummaryHtml}
+            ${footerHtml}
+          </div>
+        `;
+      } else if (calmLayout === 'centered-japanese') {
+        sheetBodyHtml = `
+          <div class="kkvn-sheet-content">
+            <div class="calm-header-centered-jp">
+              <div class="calm-jp-toprow">
+                <img src="/assets/kkvn_logo.jpg" alt="KKVN" class="calm-logo-img" style="height:34px;">
+                <span>Số / No.: <strong style="color:var(--calm-ink);">${esc(q.quote_number)}</strong> &nbsp;|&nbsp; Ngày / Date: <strong style="color:var(--calm-ink);">${esc(formatDateDMY(q.quote_date))}</strong></span>
+              </div>
+              <div class="calm-title-flanked">
+                <h1 class="calm-doc-title" style="font-size:17pt;">${esc(q.doc_title || '御見積 BÁO GIÁ')}</h1>
+              </div>
+              <div class="calm-doc-sub">KYOWA KAKO VIET NAM CO., LTD · OFFICIAL QUOTATION</div>
+            </div>
+
+            <div class="calm-party-serene">
+              <div>
+                <div class="calm-serene-title cust">${esc(q.customer_name)}</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.customer_address || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">電話番号 Điện thoại</span><span class="kkvn-info-val">${esc(q.customer_phone || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">連絡先 Liên hệ</span><span class="kkvn-info-val">${esc(q.customer_contact || '—')}</span></div>
+              </div>
+              <div>
+                <div class="calm-serene-title">KYOWA KAKO VIET NAM CO., LTD</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.kkvn_address || '')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">承認者 Người duyệt</span><span class="kkvn-info-val bold-italic">${esc(q.approver_name)} ${esc(q.approver_phone)}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">担当者 Đảm trách</span><span class="kkvn-info-val bold-italic">${esc(q.pic_name)} ${esc(q.pic_phone)}</span></div>
+              </div>
+            </div>
+
+            ${calmProjectHtml}
+            ${itemsTableHtml}
+            ${calmSummaryHtml}
+            ${footerHtml}
+          </div>
+        `;
+      } else {
+        // airy-minimal
+        sheetBodyHtml = `
+          <div class="kkvn-sheet-content">
+            <div class="calm-thin-rule"></div>
+            <div class="calm-header-framed" style="border-bottom-style:dashed;">
+              <div>
+                <img src="/assets/kkvn_logo.jpg" alt="KKVN" class="calm-logo-img">
+                <div class="calm-company-mini">KYOWA KAKO VIET NAM</div>
+              </div>
+              <div style="text-align:center;">
+                <h1 class="calm-doc-title" style="letter-spacing:1.2px;">${esc(q.doc_title || '御見積 BÁO GIÁ')}</h1>
+                <div class="calm-doc-sub">OFFICIAL QUOTATION</div>
+              </div>
+              <div style="text-align:right;font-size:9pt;line-height:1.5;">
+                <div><span style="color:var(--calm-muted);">No.:</span> <strong style="color:var(--calm-ink);">${esc(q.quote_number)}</strong></div>
+                <div><span style="color:var(--calm-muted);">Date:</span> <strong>${esc(formatDateDMY(q.quote_date))}</strong></div>
+              </div>
+            </div>
+
+            <div class="calm-party-cards">
+              <div class="calm-party-card cust" style="border-top:1px solid var(--calm-border);border-left:3px solid var(--calm-cust);">
+                <div class="calm-kicker">Kính gửi / Customer</div>
+                <div class="calm-party-name cust">${esc(q.customer_name)}</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.customer_address || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">電話番号 Điện thoại</span><span class="kkvn-info-val">${esc(q.customer_phone || '—')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">連絡先 Liên hệ</span><span class="kkvn-info-val">${esc(q.customer_contact || '—')}</span></div>
+              </div>
+              <div class="calm-party-card" style="border-top:1px solid var(--calm-border);border-left:3px solid var(--calm-primary);">
+                <div class="calm-kicker">Đơn vị lập báo giá / Supplier</div>
+                <div class="calm-party-name">KYOWA KAKO VIET NAM CO., LTD</div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">住所 Địa chỉ</span><span class="kkvn-info-val">${esc(q.kkvn_address || '')}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">承認者 Người duyệt</span><span class="kkvn-info-val bold-italic">${esc(q.approver_name)} ${esc(q.approver_phone)}</span></div>
+                <div class="kkvn-info-line"><span class="kkvn-info-label" style="color:var(--calm-muted);">担当者 Đảm trách</span><span class="kkvn-info-val bold-italic">${esc(q.pic_name)} ${esc(q.pic_phone)}</span></div>
+              </div>
+            </div>
+
+            ${calmProjectHtml}
+            ${itemsTableHtml}
+            ${calmSummaryHtml}
+            ${footerHtml}
+          </div>
+        `;
+      }
+    } else if (tpl === 'executive') {
       sheetBodyHtml = `
         <div class="exec-top-accent"></div>
         <div class="kkvn-sheet-content">
@@ -7444,8 +8114,9 @@ const App = (() => {
     const mobileZoom = (isMobileViewport && fitMobile)
       ? Math.max(0.38, Math.min(1, (window.innerWidth - 28) / 794)).toFixed(3)
       : 1;
-    const activeTplObj = PRINT_TEMPLATES.find(x => x.id === tpl) || PRINT_TEMPLATES[0];
     const pickerOpen = Boolean(state.printPickerOpen);
+    const stdTemplates = PRINT_TEMPLATES.filter(x => x.group !== 'calm');
+    const calmTemplates = PRINT_TEMPLATES.filter(x => x.group === 'calm');
 
     container.innerHTML = `
       <div class="card no-print" style="padding:12px 14px;margin-bottom:12px;">
@@ -7465,7 +8136,7 @@ const App = (() => {
                 </option>
               `).join('')}
             </select>
-            <button type="button" class="btn ${pickerOpen ? 'btn-navy' : ''}" onclick="App.togglePrintPicker()" title="Bấm để chọn 1 trong 12 mẫu biểu in & chỉnh Logo chìm giữa trang">
+            <button type="button" class="btn ${pickerOpen ? 'btn-navy' : ''}" onclick="App.togglePrintPicker()" title="Bấm để chọn 1 trong 22 mẫu biểu in (gồm 10 mẫu đằm · trang nhã mới) & chỉnh Logo chìm giữa trang">
               <span class="tpl-swatch-row" style="margin-right:2px;">
                 ${activeTplObj.swatches.map(c => `<span class="tpl-swatch" style="background:${c};height:13px;width:8px;"></span>`).join('')}
               </span>
@@ -7559,8 +8230,22 @@ const App = (() => {
 
         ${pickerOpen ? `
           <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+            
+            
+
+            <div class="tpl-picker-section-lbl">Mẫu Tiêu Chuẩn & Hiện Đại (${stdTemplates.length} mẫu)</div>
             <div class="template-picker-grid">
-              ${PRINT_TEMPLATES.map(item => `
+              ${stdTemplates.map(item => `
+                <button type="button" class="tpl-card ${tpl === item.id ? 'active' : ''}" onclick="App.setPrintTemplate('${item.id}')" title="${esc(item.desc)}">
+                  <span class="tpl-swatch-row">
+                    ${item.swatches.map(c => `<span class="tpl-swatch" style="background:${c};"></span>`).join('')}
+                  </span>
+                  <span class="tpl-card-title">${esc(item.name)}</span>
+                </button>
+              `).join('')}
+            </div>
+            <div class="template-picker-grid">
+              ${calmTemplates.map(item => `
                 <button type="button" class="tpl-card ${tpl === item.id ? 'active' : ''}" onclick="App.setPrintTemplate('${item.id}')" title="${esc(item.desc)}">
                   <span class="tpl-swatch-row">
                     ${item.swatches.map(c => `<span class="tpl-swatch" style="background:${c};"></span>`).join('')}
@@ -7578,7 +8263,7 @@ const App = (() => {
               ` : `
                 <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--navy);cursor:pointer;">
                   <input type="checkbox" ${showWatermark ? 'checked' : ''} onchange="App.togglePrintWatermark(this.checked)" style="width:15px;height:15px;">
-                  ${iconSvg('layers')} Logo chìm giữa trang
+                  ${iconSvg('layers')} Logo chìm giữa mỗi trang (Watermark)
                 </label>
               `}
 
@@ -7621,14 +8306,14 @@ const App = (() => {
       </div>
 
       <div class="a4-preview-wrapper ${isMobileViewport && fitMobile ? 'mobile-fit-mode' : ''}">
-        <div class="kkvn-sheet tpl-${esc(tpl)}" style="${mobileZoom < 1 ? `zoom: ${mobileZoom};` : ''}">
+        <div class="kkvn-sheet ${activeTplObj.group === 'calm' ? 'tpl-calm-base ' : ''}tpl-${esc(tpl)}" style="${mobileZoom < 1 ? `zoom: ${mobileZoom};` : ''}">
           ${watermarkLayerHtml}
           ${sheetBodyHtml}
         </div>
       </div>
     `;
 
-    // Tách nền trắng & tạo sẵn PNG Watermark trong suốt cho hiển thị và xuất PDF/Word cực sắc nét
+    // Tách nền trắng & tạo sẵn PNG Watermark trong suốt cho hiển thị, In từng trang và xuất PDF/Word cực sắc nét
     if (showWatermark) {
       getTransparentWatermarkDataUrl(wmOpacity).then(pngUrl => {
         const wmEl = document.getElementById('sheetWatermarkImg');
@@ -7636,6 +8321,47 @@ const App = (() => {
           wmEl.src = pngUrl;
           wmEl.style.opacity = '1';
           wmEl.style.mixBlendMode = 'normal';
+        }
+        // Trên màn hình xem trước, nếu báo giá dài nhiều trang A4 thì lặp Watermark đều ở giữa mỗi trang
+        const syncScreenWatermarkPages = () => {
+          const sheetNode = container?.querySelector?.('.kkvn-sheet');
+          const layerEl = sheetNode?.querySelector?.('.kkvn-watermark-layer');
+          const curWmEl = document.getElementById('sheetWatermarkImg');
+          if (!sheetNode || !layerEl || !curWmEl) return;
+          layerEl.querySelectorAll('.kkvn-watermark-extra').forEach(n => n.remove());
+          const a4PagePx = Math.round((sheetNode.offsetWidth || 794) * (297 / 210));
+          const totalH = sheetNode.scrollHeight || 0;
+          // Khớp đúng ngưỡng 1.25 trang A4 của bộ cắt PDF để không vẽ thêm watermark lơ lửng cho báo giá 1 trang
+          const estPages = totalH <= a4PagePx * 1.25 ? 1 : Math.max(2, Math.ceil(totalH / Math.max(1, a4PagePx)));
+          if (estPages > 1) {
+            layerEl.classList.add('multi-page-screen');
+            let firstSlot = layerEl.querySelector('.kkvn-watermark-page-slot');
+            if (!firstSlot) {
+              firstSlot = document.createElement('div');
+              firstSlot.className = 'kkvn-watermark-page-slot';
+              curWmEl.parentNode.insertBefore(firstSlot, curWmEl);
+              firstSlot.appendChild(curWmEl);
+            }
+            firstSlot.style.top = '0px';
+            firstSlot.style.height = `${a4PagePx}px`;
+            for (let p = 1; p < estPages; p++) {
+              const slot = document.createElement('div');
+              slot.className = 'kkvn-watermark-page-slot kkvn-watermark-extra no-print';
+              slot.style.top = `${p * a4PagePx}px`;
+              slot.style.height = `${Math.min(a4PagePx, Math.max(220, totalH - p * a4PagePx))}px`;
+              const cloneImg = curWmEl.cloneNode(false);
+              cloneImg.removeAttribute('id');
+              slot.appendChild(cloneImg);
+              layerEl.appendChild(slot);
+            }
+          } else {
+            layerEl.classList.remove('multi-page-screen');
+          }
+        };
+        if (typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(syncScreenWatermarkPages);
+        } else {
+          syncScreenWatermarkPages();
         }
       });
     }
@@ -7976,10 +8702,24 @@ const App = (() => {
         });
 
         // Toàn bộ khối Ghi chú ①-⑦ + Duyệt giá báo + Phòng Kinh Doanh + Mộc đỏ & Chữ ký giữ nguyên 1 khối liền
+        // (nếu ghi chú quá dài > 65% chiều cao A4 thì bảo vệ riêng từng dải .calm-footer-band để không bao giờ cắt đôi Mộc đỏ)
         const footerGrid = sheetInContainer.querySelector('.kkvn-footer-grid');
         if (footerGrid) {
           const rr = relRect(footerGrid);
-          if (rr.height > 0) atomicBlocks.push({ top: rr.top, bottom: rr.bottom, isHeader: false });
+          const maxSingleBlockH = domW * (297 / 210) * 0.68;
+          if (rr.height > 0 && rr.height <= maxSingleBlockH) {
+            atomicBlocks.push({ top: rr.top, bottom: rr.bottom, isHeader: false });
+          } else if (rr.height > 0) {
+            const bands = footerGrid.querySelectorAll('.calm-footer-band');
+            if (bands.length > 0) {
+              bands.forEach(b => {
+                const br = relRect(b);
+                if (br.height > 0) atomicBlocks.push({ top: br.top, bottom: br.bottom, isHeader: false });
+              });
+            } else {
+              atomicBlocks.push({ top: rr.top, bottom: rr.bottom, isHeader: false });
+            }
+          }
         }
       }
 
@@ -7990,7 +8730,7 @@ const App = (() => {
 
       const drawWatermarkOnCanvas = (ctx, cW, cH, sX) => {
         if (!effectiveShowWatermark || !wmImgObj || !wmImgObj.naturalWidth) return;
-        const drawW = Math.round(wmSizePx * sX);
+        const drawW = Math.min(Math.round(wmSizePx * sX), Math.round(cW * 0.82));
         const drawH = Math.round(drawW * (wmImgObj.naturalHeight / wmImgObj.naturalWidth));
         const wx = Math.round((cW - drawW) / 2);
         const wy = Math.round((cH - drawH) / 2);
@@ -8159,7 +8899,17 @@ const App = (() => {
       'emerald-teal': { primary: '#0f766e', headBg: '#0f766e', headFg: '#ffffff', secBg: '#ccfbf1', grandBg: '#0f766e', grandFg: '#ffffff', accent: '#14b8a6' },
       'royal-indigo': { primary: '#312e81', headBg: '#312e81', headFg: '#ffffff', secBg: '#e0e7ff', grandBg: '#312e81', grandFg: '#ffffff', accent: '#4338ca' },
       'bronze-heritage': { primary: '#78350f', headBg: '#78350f', headFg: '#fef3c7', secBg: '#fef3c7', grandBg: '#78350f', grandFg: '#fef3c7', accent: '#b45309' },
-      'slate-sidebar': { primary: '#0f172a', headBg: '#1e293b', headFg: '#ffffff', secBg: '#f1f5f9', grandBg: '#059669', grandFg: '#ffffff', accent: '#059669' }
+      'slate-sidebar': { primary: '#0f172a', headBg: '#1e293b', headFg: '#ffffff', secBg: '#f1f5f9', grandBg: '#059669', grandFg: '#ffffff', accent: '#059669' },
+      'calm-sage': { primary: '#4a6b5d', headBg: '#eaf1ed', headFg: '#233b31', secBg: '#f5f9f6', grandBg: '#eaf1ed', grandFg: '#233b31', accent: '#4a6b5d' },
+      'steel-slate': { primary: '#475b70', headBg: '#ecf1f6', headFg: '#243342', secBg: '#f6f9fb', grandBg: '#ecf1f6', grandFg: '#243342', accent: '#475b70' },
+      'kyoto-washi': { primary: '#6b5e4c', headBg: '#f3efe7', headFg: '#383026', secBg: '#faf8f3', grandBg: '#f3efe7', grandFg: '#383026', accent: '#6b5e4c' },
+      'dusty-navy': { primary: '#334e68', headBg: '#e8eff5', headFg: '#1d3247', secBg: '#f5f8fb', grandBg: '#e8eff5', grandFg: '#1d3247', accent: '#334e68' },
+      'pine-heritage': { primary: '#2f5241', headBg: '#e8f1ec', headFg: '#1d3529', secBg: '#f4f9f6', grandBg: '#e8f1ec', grandFg: '#1d3529', accent: '#2f5241' },
+      'warm-taupe': { primary: '#6c584c', headBg: '#f2eeeb', headFg: '#3a2e27', secBg: '#f9f7f5', grandBg: '#f2eeeb', grandFg: '#3a2e27', accent: '#6c584c' },
+      'mist-celadon': { primary: '#3d6b6e', headBg: '#e9f2f2', headFg: '#203d3f', secBg: '#f5fafa', grandBg: '#e9f2f2', grandFg: '#203d3f', accent: '#3d6b6e' },
+      'charcoal-linen': { primary: '#434b54', headBg: '#eef0f2', headFg: '#22272d', secBg: '#f7f8f9', grandBg: '#eef0f2', grandFg: '#22272d', accent: '#434b54' },
+      'muted-bordeaux': { primary: '#6e3b42', headBg: '#f5edef', headFg: '#3d1f24', secBg: '#fbf7f8', grandBg: '#f5edef', grandFg: '#3d1f24', accent: '#6e3b42' },
+      'nordic-moss': { primary: '#55604e', headBg: '#eef1ea', headFg: '#2d3528', secBg: '#f7f9f5', grandBg: '#eef1ea', grandFg: '#2d3528', accent: '#55604e' }
     };
     const themeColors = themeColorsMap[tpl] || themeColorsMap['executive'];
 
@@ -8280,8 +9030,17 @@ xmlns="http://www.w3.org/TR/REC-html40">
   @page WordSection1 {
     size: 210mm 297mm;
     margin: 10mm 10mm 10mm 10mm;
+    mso-header-margin: 5mm;
+    mso-footer-margin: 5mm;
+    ${(showWatermark && wmDataUrl) ? 'mso-header: h1;' : ''}
   }
   div.WordSection1 { page: WordSection1; }
+  table#kkvnWordHdrTbl {
+    margin: 0in 0in 0in 900in;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
   body {
     font-family: "Times New Roman", "MS Mincho", serif;
     font-size: 10pt;
@@ -8291,15 +9050,43 @@ xmlns="http://www.w3.org/TR/REC-html40">
 </style>
 </head>
 <body>
+${(showWatermark && wmDataUrl) ? `
+<table id="kkvnWordHdrTbl" border="0" cellspacing="0" cellpadding="0">
+  <tr><td>
+    <div style="mso-element:header" id="h1">
+      <p class="MsoHeader" style="margin:0;line-height:1pt;font-size:1pt;">
+        <!--[if gte vml 1]>
+        <v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe" filled="f" stroked="f">
+          <v:stroke joinstyle="miter"/>
+          <v:formulas>
+            <v:f eqn="if lineDrawn pixelLineWidth 0"/>
+            <v:f eqn="sum @0 1 0"/>
+            <v:f eqn="sum 0 0 @1"/>
+            <v:f eqn="prod @2 1 2"/>
+            <v:f eqn="prod @3 21600 pixelWidth"/>
+            <v:f eqn="prod @3 21600 pixelHeight"/>
+            <v:f eqn="sum @0 0 1"/>
+            <v:f eqn="prod @6 1 2"/>
+            <v:f eqn="prod @7 21600 pixelWidth"/>
+            <v:f eqn="sum @8 21600 0"/>
+            <v:f eqn="prod @7 21600 pixelHeight"/>
+            <v:f eqn="sum @10 21600 0"/>
+          </v:formulas>
+          <v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/>
+          <o:lock v:ext="edit" aspectratio="t"/>
+        </v:shapetype>
+        <v:shape id="PowerPlusWaterMarkObject1" o:spid="_x0000_s2049" type="#_x0000_t75"
+          style="position:absolute;left:0;text-align:left;margin-left:0;margin-top:0;width:${wmSizePt}pt;height:${wmHeightPt}pt;z-index:-251658240;mso-wrap-edited:f;mso-position-horizontal:center;mso-position-horizontal-relative:page;mso-position-vertical:center;mso-position-vertical-relative:page"
+          o:allowincell="f">
+          <v:imagedata src="${wmDataUrl}" o:title="KKVN Watermark"/>
+        </v:shape>
+        <![endif]-->
+      </p>
+    </div>
+  </td></tr>
+</table>
+` : ''}
 <div class="WordSection1" style="${tpl === 'japanese-jis' ? 'border:2.25pt double #111827; padding:10pt;' : ''}">
-  ${(showWatermark && wmDataUrl) ? `
-    <!--[if gte vml 1]>
-    <v:shape id="KKVNWatermark" type="#_x0000_t75"
-      style="position:absolute;left:0;text-align:left;margin-left:55pt;margin-top:260pt;width:${wmSizePt}pt;height:${wmHeightPt}pt;z-index:-251658240;mso-position-horizontal:center;mso-position-horizontal-relative:page;mso-position-vertical:center;mso-position-vertical-relative:page">
-      <v:imagedata src="${wmDataUrl}" o:title="KKVN Watermark"/>
-    </v:shape>
-    <![endif]-->
-  ` : ''}
   <!-- TOP HEADER -->
   <table width="100%" style="margin-bottom:6pt; border-top:3pt solid ${themeColors.primary}; padding-top:4pt;">
     <tr>

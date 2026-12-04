@@ -2007,8 +2007,23 @@ td.q-people-merged {
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  z-index: 1;
+  z-index: 5;
   overflow: hidden;
+  mix-blend-mode: multiply;
+}
+
+.kkvn-watermark-layer.multi-page-screen {
+  display: block;
+}
+
+.kkvn-watermark-page-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .kkvn-watermark-img {
@@ -3695,6 +3710,836 @@ td.q-people-merged {
   background: rgba(248, 250, 252, 0.75);
 }
 
+/* ============================================================================
+   TEMPLATES 13–22: CALM, MATURE & UNDERSTATED EXECUTIVE SERIES ("ĐẦM ĐẦM")
+   4 distinct refined B2B layouts x 10 muted Japanese-industrial color harmonies
+   ============================================================================ */
+.tpl-picker-section-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  margin: 6px 0 5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tpl-picker-section-lbl:first-child {
+  margin-top: 0;
+}
+
+.tpl-picker-section-lbl .calm-tag {
+  font-size: 10px;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #edf4f0;
+  color: #2f5241;
+  border: 1px solid #bfd3c7;
+}
+
+.kkvn-sheet.tpl-calm-base {
+  font-family: "Times New Roman", "Noto Serif", Georgia, serif;
+  padding: 10mm 11mm 11mm;
+  color: #1f2937;
+  --calm-primary: #4a6b5d;
+  --calm-ink: #22362d;
+  --calm-muted: #5b6b63;
+  --calm-tint: #eef4f0;
+  --calm-tint-soft: #f6faf7;
+  --calm-border: #c5d4cb;
+  --calm-grid: #8c9e94;
+  --calm-cust: #6e3535;
+}
+
+/* 10 Calm Color Palettes (Mẫu 13 -> Mẫu 22) */
+.kkvn-sheet.tpl-calm-sage {
+  --calm-primary: #4a6b5d;
+  --calm-ink: #233b31;
+  --calm-muted: #586c63;
+  --calm-tint: #eaf1ed;
+  --calm-tint-soft: #f5f9f6;
+  --calm-border: #c1d3c9;
+  --calm-grid: #7a9185;
+  --calm-cust: #6b3434;
+}
+
+.kkvn-sheet.tpl-steel-slate {
+  --calm-primary: #475b70;
+  --calm-ink: #243342;
+  --calm-muted: #5c6d7e;
+  --calm-tint: #ecf1f6;
+  --calm-tint-soft: #f6f9fb;
+  --calm-border: #c2ceda;
+  --calm-grid: #7c8d9e;
+  --calm-cust: #6d3636;
+}
+
+.kkvn-sheet.tpl-kyoto-washi {
+  --calm-primary: #6b5e4c;
+  --calm-ink: #383026;
+  --calm-muted: #706556;
+  --calm-tint: #f3efe7;
+  --calm-tint-soft: #faf8f3;
+  --calm-border: #d5cbbd;
+  --calm-grid: #928675;
+  --calm-cust: #733931;
+}
+
+.kkvn-sheet.tpl-dusty-navy {
+  --calm-primary: #334e68;
+  --calm-ink: #1d3247;
+  --calm-muted: #54697d;
+  --calm-tint: #e8eff5;
+  --calm-tint-soft: #f5f8fb;
+  --calm-border: #bccad8;
+  --calm-grid: #74889c;
+  --calm-cust: #6e3333;
+}
+
+.kkvn-sheet.tpl-pine-heritage {
+  --calm-primary: #2f5241;
+  --calm-ink: #1d3529;
+  --calm-muted: #51685c;
+  --calm-tint: #e8f1ec;
+  --calm-tint-soft: #f4f9f6;
+  --calm-border: #b9cec2;
+  --calm-grid: #6e887a;
+  --calm-cust: #6f3333;
+}
+
+.kkvn-sheet.tpl-warm-taupe {
+  --calm-primary: #6c584c;
+  --calm-ink: #3a2e27;
+  --calm-muted: #74645a;
+  --calm-tint: #f2eeeb;
+  --calm-tint-soft: #f9f7f5;
+  --calm-border: #d3c8c0;
+  --calm-grid: #908279;
+  --calm-cust: #753832;
+}
+
+.kkvn-sheet.tpl-mist-celadon {
+  --calm-primary: #3d6b6e;
+  --calm-ink: #203d3f;
+  --calm-muted: #567375;
+  --calm-tint: #e9f2f2;
+  --calm-tint-soft: #f5fafa;
+  --calm-border: #bcd1d2;
+  --calm-grid: #728e90;
+  --calm-cust: #6e3737;
+}
+
+.kkvn-sheet.tpl-charcoal-linen {
+  --calm-primary: #434b54;
+  --calm-ink: #22272d;
+  --calm-muted: #606871;
+  --calm-tint: #eef0f2;
+  --calm-tint-soft: #f7f8f9;
+  --calm-border: #c8cdd3;
+  --calm-grid: #7d858e;
+  --calm-cust: #6b3535;
+}
+
+.kkvn-sheet.tpl-muted-bordeaux {
+  --calm-primary: #6e3b42;
+  --calm-ink: #3d1f24;
+  --calm-muted: #75575b;
+  --calm-tint: #f5edef;
+  --calm-tint-soft: #fbf7f8;
+  --calm-border: #d7c1c5;
+  --calm-grid: #96777c;
+  --calm-cust: #5d2b31;
+}
+
+.kkvn-sheet.tpl-nordic-moss {
+  --calm-primary: #55604e;
+  --calm-ink: #2d3528;
+  --calm-muted: #656e60;
+  --calm-tint: #eef1ea;
+  --calm-tint-soft: #f7f9f5;
+  --calm-border: #c8d0c1;
+  --calm-grid: #818b7a;
+  --calm-cust: #6e3a33;
+}
+
+/* Shared Calm Hairline Rules & Headers */
+.tpl-calm-base .calm-double-rule {
+  border-top: 2px solid var(--calm-primary);
+  border-bottom: 0.8px solid var(--calm-border);
+  height: 3px;
+  margin-bottom: 10px;
+}
+
+.tpl-calm-base .calm-thin-rule {
+  border-top: 2.5px solid var(--calm-primary);
+  margin-bottom: 10px;
+}
+
+.tpl-calm-base .calm-header-framed {
+  display: grid;
+  grid-template-columns: 165px 1fr 165px;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--calm-border);
+  margin-bottom: 10px;
+}
+
+.tpl-calm-base .calm-header-ledger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0 9px 10px;
+  border-left: 3px solid var(--calm-primary);
+  border-bottom: 1px solid var(--calm-border);
+  margin-bottom: 10px;
+}
+
+.tpl-calm-base .calm-header-serene {
+  display: grid;
+  grid-template-columns: 170px 1fr 150px;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid var(--calm-primary);
+  margin-bottom: 10px;
+}
+
+.tpl-calm-base .calm-logo-img {
+  height: 40px;
+  object-fit: contain;
+  display: block;
+}
+
+.tpl-calm-base .calm-company-mini {
+  font-size: 7.5pt;
+  font-weight: 700;
+  color: var(--calm-primary);
+  letter-spacing: 0.35px;
+  margin-top: 3px;
+}
+
+.tpl-calm-base .calm-doc-title {
+  margin: 0;
+  font-size: 16.5pt;
+  font-weight: 700;
+  color: var(--calm-ink);
+  letter-spacing: 0.8px;
+}
+
+.tpl-calm-base .calm-doc-sub {
+  font-size: 8pt;
+  color: var(--calm-muted);
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.tpl-calm-base .calm-meta-box {
+  border: 1px solid var(--calm-border);
+  background: var(--calm-tint-soft);
+  border-radius: 3px;
+  padding: 5px 9px;
+  font-size: 8.8pt;
+  line-height: 1.48;
+  text-align: right;
+}
+
+.tpl-calm-base .calm-meta-box strong {
+  color: var(--calm-ink);
+}
+
+/* Party Info Layouts */
+.tpl-calm-base .calm-party-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--calm-border);
+  border-radius: 3px;
+  margin-bottom: 8px;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.tpl-calm-base .calm-party-col {
+  padding: 7px 10px;
+  font-size: 9pt;
+}
+
+.tpl-calm-base .calm-party-col.right {
+  border-left: 1px solid var(--calm-border);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.tpl-calm-base .calm-party-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tpl-calm-base .calm-party-card {
+  border: 1px solid var(--calm-border);
+  border-top: 2px solid var(--calm-primary);
+  border-radius: 3px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.82);
+  font-size: 9pt;
+}
+
+.tpl-calm-base .calm-party-card.cust {
+  border-top-color: var(--calm-cust);
+}
+
+.tpl-calm-base .calm-party-serene {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 8px;
+  font-size: 9pt;
+}
+
+.tpl-calm-base .calm-party-serene .calm-serene-title {
+  font-size: 10.2pt;
+  font-weight: 700;
+  padding-bottom: 3px;
+  margin-bottom: 5px;
+  border-bottom: 1.2px solid var(--calm-primary);
+  color: var(--calm-ink);
+}
+
+.tpl-calm-base .calm-party-serene .calm-serene-title.cust {
+  color: var(--calm-cust);
+  border-bottom-color: var(--calm-cust);
+}
+
+.tpl-calm-base .calm-kicker {
+  font-size: 7.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--calm-muted);
+  margin-bottom: 2px;
+}
+
+.tpl-calm-base .calm-party-name {
+  font-size: 10pt;
+  font-weight: 700;
+  color: var(--calm-ink);
+  margin-bottom: 4px;
+}
+
+.tpl-calm-base .calm-party-name.cust {
+  color: var(--calm-cust);
+}
+
+.tpl-calm-base .calm-project-band {
+  background: var(--calm-tint-soft);
+  border: 1px solid var(--calm-border);
+  border-left: 3px solid var(--calm-primary);
+  border-radius: 2px;
+  padding: 5px 10px;
+  margin-bottom: 9px;
+  font-size: 9pt;
+  line-height: 1.48;
+}
+
+.tpl-calm-base .calm-project-band .kkvn-meta-row {
+  margin-bottom: 1px;
+}
+
+/* Understated, Easy-on-the-Eyes Table Styling */
+.tpl-calm-base .kkvn-items-table {
+  border-collapse: collapse;
+  border: 1.1px solid var(--calm-grid);
+  margin-bottom: 7px;
+}
+
+.tpl-calm-base .kkvn-items-table th {
+  background: var(--calm-tint);
+  color: var(--calm-ink);
+  border: 1px solid var(--calm-grid);
+  border-bottom: 1.5px solid var(--calm-primary);
+  font-weight: 700;
+  padding: 5px 5px;
+  font-size: 9pt;
+}
+
+.tpl-calm-base .kkvn-items-table td {
+  border: 0.85px solid var(--calm-border);
+  border-left-color: var(--calm-grid);
+  border-right-color: var(--calm-grid);
+  padding: 4px 5px;
+  background: rgba(255, 255, 255, 0.80);
+}
+
+.tpl-calm-base .kkvn-items-table tr:last-child td {
+  border-bottom: 1.1px solid var(--calm-grid);
+}
+
+.tpl-calm-base .kkvn-items-table tr.sec-header-row td {
+  background: var(--calm-tint-soft);
+  color: var(--calm-ink);
+  font-weight: 700;
+  border-top: 1px solid var(--calm-grid);
+  border-bottom: 1px solid var(--calm-grid);
+}
+
+.tpl-calm-base .kkvn-items-table tr.system-header-row td {
+  background: var(--calm-tint);
+  color: var(--calm-ink);
+  font-weight: 700;
+}
+
+.tpl-calm-base .kkvn-items-table tr.subtotal-row td {
+  background: var(--calm-tint-soft);
+  color: var(--calm-ink);
+  font-weight: 700;
+  border-top: 1px solid var(--calm-grid);
+  border-bottom: 1px solid var(--calm-grid);
+}
+
+/* Quiet Dignified Summary Table (No Heavy Dark Solid Bar) */
+.tpl-calm-base .calm-summary-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin: 4px 0 8px;
+}
+
+.tpl-calm-base .calm-summary-table {
+  width: 345px;
+  border-collapse: collapse;
+  border: 1px solid var(--calm-grid);
+  font-size: 9.5pt;
+}
+
+.tpl-calm-base .calm-summary-table td {
+  padding: 4.5px 9px;
+  border-bottom: 0.85px solid var(--calm-border);
+  background: rgba(255, 255, 255, 0.85);
+  color: #1f2937;
+}
+
+.tpl-calm-base .calm-summary-table tr.grand-row td {
+  background: var(--calm-tint);
+  color: var(--calm-ink);
+  font-weight: 800;
+  font-size: 10.5pt;
+  border-top: 1.4px solid var(--calm-primary);
+  border-bottom: 3px double var(--calm-primary);
+}
+
+.tpl-calm-base .kkvn-approval-box {
+  border: 1.1px solid var(--calm-grid);
+  border-left: 3px solid var(--calm-primary);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--calm-ink);
+}
+
+.tpl-calm-base .kkvn-notes-title {
+  color: var(--calm-ink);
+}
+
+/* ============================================================================
+   ADDITIONAL CALM HEADERS (LETTERHEAD STRIP & CENTERED JAPANESE)
+   ============================================================================ */
+.tpl-calm-base .calm-letterhead-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--calm-tint-soft);
+  border-top: 2px solid var(--calm-primary);
+  border-bottom: 1px solid var(--calm-border);
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.tpl-calm-base .calm-letterhead-addr {
+  text-align: right;
+  font-size: 8.2pt;
+  color: var(--calm-muted);
+  line-height: 1.4;
+}
+
+.tpl-calm-base .calm-letterhead-addr strong {
+  color: var(--calm-ink);
+  font-size: 9pt;
+}
+
+.tpl-calm-base .calm-title-band {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1.5px double var(--calm-primary);
+  padding: 2px 2px 6px;
+  margin-bottom: 9px;
+}
+
+.tpl-calm-base .calm-header-centered-jp {
+  text-align: center;
+  border-top: 2px solid var(--calm-primary);
+  border-bottom: 1px solid var(--calm-border);
+  padding: 8px 0 7px;
+  margin-bottom: 9px;
+}
+
+.tpl-calm-base .calm-header-centered-jp .calm-jp-toprow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 8.5pt;
+  color: var(--calm-muted);
+}
+
+.tpl-calm-base .calm-title-flanked {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tpl-calm-base .calm-title-flanked::before,
+.tpl-calm-base .calm-title-flanked::after {
+  content: "";
+  display: inline-block;
+  width: 48px;
+  height: 1px;
+  background: var(--calm-primary);
+}
+
+/* ============================================================================
+   5 REDESIGNED EXECUTIVE NOTES & SIGNATURE FOOTER ARCHITECTURES (Mẫu 13–22)
+   ============================================================================ */
+.tpl-calm-base .kkvn-footer-grid.calm-footer-stack {
+  display: block;
+  margin-top: 8px;
+}
+
+.tpl-calm-base .calm-footer-band {
+  margin-bottom: 8px;
+}
+
+.tpl-calm-base .calm-footer-band:last-child {
+  margin-bottom: 0;
+}
+
+.tpl-calm-base .calm-sec-heading {
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--calm-ink);
+  background: var(--calm-tint);
+  border-bottom: 1px solid var(--calm-border);
+  padding: 4px 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tpl-calm-base .calm-sec-heading span.jp {
+  font-size: 8pt;
+  font-weight: 400;
+  color: var(--calm-muted);
+}
+
+.tpl-calm-base .calm-note-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  color: var(--calm-primary);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.tpl-calm-base .calm-jp-sub {
+  font-size: 8pt;
+  color: var(--calm-muted);
+  line-height: 1.3;
+}
+
+.tpl-calm-base .calm-bank-card {
+  margin-top: 5px;
+  padding: 5px 8px;
+  background: var(--calm-tint-soft);
+  border: 1px solid var(--calm-border);
+  border-left: 2.5px solid var(--calm-primary);
+  border-radius: 2px;
+  font-size: 8.5pt;
+  line-height: 1.42;
+}
+
+.tpl-calm-base .calm-bank-row {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 4px;
+}
+
+.tpl-calm-base .calm-bank-lbl {
+  color: var(--calm-muted);
+}
+
+/* FOOTER A: boxed-grid (Full-width 2-col Terms Box + Dual Signature Bar) */
+.tpl-calm-base .calm-terms-box {
+  border: 1px solid var(--calm-border);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+}
+
+.tpl-calm-base .calm-terms-2col {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+}
+
+.tpl-calm-base .calm-terms-col {
+  padding: 7px 10px;
+  font-size: 8.7pt;
+  line-height: 1.42;
+}
+
+.tpl-calm-base .calm-terms-col.right {
+  border-left: 1px solid var(--calm-border);
+}
+
+.tpl-calm-base .calm-kv-row {
+  display: grid;
+  grid-template-columns: 16px 118px 1fr;
+  gap: 4px;
+  padding: 3px 0;
+  border-bottom: 0.6px dotted var(--calm-border);
+}
+
+.tpl-calm-base .calm-kv-row:last-child {
+  border-bottom: none;
+}
+
+.tpl-calm-base .calm-dual-sign {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.tpl-calm-base .calm-sign-panel {
+  border: 1px solid var(--calm-border);
+  border-top: 2px solid var(--calm-primary);
+  border-radius: 3px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.82);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-height: 142px;
+}
+
+.tpl-calm-base .calm-sign-panel.cust-approve {
+  border-top-color: var(--calm-grid);
+  align-items: stretch;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.tpl-calm-base .calm-sign-title {
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--calm-ink);
+  margin-bottom: 3px;
+}
+
+.tpl-calm-base .calm-approve-date {
+  font-size: 8.5pt;
+  color: var(--calm-muted);
+  border-top: 0.8px dashed var(--calm-border);
+  padding-top: 5px;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* FOOTER B: table-spec (Structured Engineering Terms Table + Right Sign Column) */
+.tpl-calm-base .calm-footer-table-grid {
+  display: grid;
+  grid-template-columns: 1.85fr 1fr;
+  gap: 10px;
+  align-items: stretch;
+  margin-top: 8px;
+}
+
+.tpl-calm-base .calm-spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--calm-grid);
+  font-size: 8.6pt;
+  line-height: 1.38;
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.tpl-calm-base .calm-spec-table th {
+  background: var(--calm-tint);
+  color: var(--calm-ink);
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1.2px solid var(--calm-primary);
+  font-size: 8.8pt;
+}
+
+.tpl-calm-base .calm-spec-table td {
+  padding: 3.5px 7px;
+  border: 0.75px solid var(--calm-border);
+  vertical-align: top;
+}
+
+.tpl-calm-base .calm-spec-table td.lbl {
+  width: 126px;
+  background: var(--calm-tint-soft);
+  color: var(--calm-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tpl-calm-base .calm-right-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* FOOTER C: washi-kpi (4-Cell Key Commercial Strip + 2-Col Details/Stamp + Wide Approval Bar) */
+.tpl-calm-base .calm-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--calm-border);
+  border-top: 2px solid var(--calm-primary);
+  border-radius: 3px;
+  background: var(--calm-tint-soft);
+  margin-bottom: 8px;
+}
+
+.tpl-calm-base .calm-kpi-cell {
+  padding: 5px 8px;
+  border-right: 1px solid var(--calm-border);
+  font-size: 8.4pt;
+  line-height: 1.35;
+}
+
+.tpl-calm-base .calm-kpi-cell:last-child {
+  border-right: none;
+}
+
+.tpl-calm-base .calm-kpi-cell .k-lbl {
+  font-size: 7.7pt;
+  color: var(--calm-muted);
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.tpl-calm-base .calm-kpi-cell .k-val {
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--calm-ink);
+}
+
+.tpl-calm-base .calm-washi-mid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.tpl-calm-base .calm-wide-approval {
+  margin-top: 7px;
+  border: 1px solid var(--calm-grid);
+  border-left: 3px solid var(--calm-primary);
+  border-radius: 2px;
+  padding: 5px 10px;
+  min-height: 52px;
+  background: rgba(255, 255, 255, 0.84);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 8.8pt;
+}
+
+/* FOOTER D: lined-split (Clean Hairline Definition List + Right Framed Stamp & Bank Card) */
+.tpl-calm-base .calm-lined-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 12px;
+  align-items: start;
+  margin-top: 8px;
+}
+
+.tpl-calm-base .calm-lined-item {
+  display: grid;
+  grid-template-columns: 18px 120px 1fr;
+  gap: 4px;
+  padding: 4px 2px;
+  border-bottom: 0.75px solid var(--calm-border);
+  font-size: 8.7pt;
+  line-height: 1.38;
+}
+
+.tpl-calm-base .calm-lined-item:last-child {
+  border-bottom: none;
+}
+
+/* FOOTER E: dual-cards (2 Independent Rounded Terms Cards + Symmetrical Signature Footer) */
+.tpl-calm-base .calm-cards-2col {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tpl-calm-base .calm-term-card {
+  border: 1px solid var(--calm-border);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+}
+
+.tpl-calm-base .calm-term-card-body {
+  padding: 7px 10px;
+  font-size: 8.6pt;
+  line-height: 1.42;
+}
+
+.tpl-calm-base .calm-sym-sign {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--calm-border);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.84);
+}
+
+.tpl-calm-base .calm-sym-col {
+  padding: 8px 12px;
+  min-height: 138px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.tpl-calm-base .calm-sym-col.left {
+  border-right: 1px dashed var(--calm-border);
+  align-items: stretch;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.tpl-calm-base .kkvn-stamp-wrap {
+  min-height: 118px;
+}
+
+.tpl-calm-base .kkvn-stamp-wrap.kkvn-stamp-wrap-small {
+  min-height: 100px;
+}
+
 @media screen and (max-width: 1180px) {
   .template-picker-grid {
     grid-template-columns: repeat(4, 1fr);
@@ -4619,6 +5464,45 @@ td.q-people-merged {
     box-shadow: none !important;
     margin: 0 !important;
     zoom: 1 !important;
+    overflow: visible !important;
+    background: transparent !important;
+  }
+
+  /* Lặp lại Watermark căn giữa đều trên MỌI trang khi in trực tiếp bằng trình duyệt (Ctrl+P / nút In) */
+  .kkvn-watermark-layer {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 999 !important;
+    pointer-events: none !important;
+    overflow: visible !important;
+    mix-blend-mode: multiply !important;
+  }
+
+  .kkvn-watermark-layer .kkvn-watermark-page-slot {
+    position: static !important;
+    top: auto !important;
+    height: auto !important;
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .kkvn-watermark-layer .kkvn-watermark-extra {
+    display: none !important;
+  }
+
+  .kkvn-sheet-content {
+    position: relative !important;
+    z-index: 2 !important;
   }
 
   .kkvn-items-table thead {
