@@ -98,12 +98,16 @@ function todayVN() {
   return d.toISOString().slice(0, 10);
 }
 
-function logAudit(username, fullName, action, details = '') {
+function logAudit(username, fullName, action, details = '', options = null) {
   try {
+    const reason = options && options.reason ? String(options.reason).trim() : '';
+    const changesJson = (options && Array.isArray(options.changes) && options.changes.length > 0)
+      ? JSON.stringify(options.changes)
+      : '';
     db.prepare(`
-      INSERT INTO audit_logs (username, full_name, action, details, created_at)
-      VALUES (?, ?, ?, ?, datetime('now', '+7 hours'))
-    `).run(username || 'system', fullName || '', action, details);
+      INSERT INTO audit_logs (username, full_name, action, details, reason, changes_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, datetime('now', '+7 hours'))
+    `).run(username || 'system', fullName || '', action, details, reason, changesJson);
   } catch (err) {
     console.error('Audit log error:', err);
   }
@@ -288,6 +292,18 @@ function initDatabase() {
   ensureColumn('quotations', 'sent_date', "TEXT DEFAULT ''");
   ensureColumn('quotations', 'sent_method', "TEXT DEFAULT ''");
   ensureColumn('quotations', 'sent_by', "TEXT DEFAULT ''");
+
+  // Safe migrations for audit_logs structured before/after diffs & reasons (Mã 25)
+  ensureColumn('audit_logs', 'reason', "TEXT DEFAULT ''");
+  ensureColumn('audit_logs', 'changes_json', "TEXT DEFAULT ''");
+
+  // Safe migrations for Mã 25: Giám đốc sửa trực tiếp báo giá Cần chỉnh sửa khi Sales vắng
+  ensureColumn('quotations', 'director_edit_mode', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('quotations', 'director_edited_by', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'director_edited_by_name', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'director_edited_at', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'previous_pic_username', "TEXT DEFAULT ''");
+  ensureColumn('quotations', 'previous_pic_name', "TEXT DEFAULT ''");
 
   seedIfEmpty();
 }

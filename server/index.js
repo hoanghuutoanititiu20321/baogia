@@ -239,6 +239,12 @@ function formatQuoteRow(row, includeCost) {
     sent_date: row.sent_date || '',
     sent_method: row.sent_method || '',
     sent_by: row.sent_by || '',
+    director_edit_mode: Number(row.director_edit_mode || 0),
+    director_edited_by: row.director_edited_by || '',
+    director_edited_by_name: row.director_edited_by_name || '',
+    director_edited_at: row.director_edited_at || '',
+    previous_pic_username: row.previous_pic_username || '',
+    previous_pic_name: row.previous_pic_name || '',
     mgmt_fee_percent: mgmtFeePct,
     subtotal_cost: includeCost ? row.subtotal_cost : null,
     sections,
@@ -254,9 +260,374 @@ function canUserAccessQuote(row, currentUser, perms) {
   if (!row || !currentUser) return false;
   if (perms?.canViewAllQuotes) return true;
   if (row.created_by === currentUser.username) return true;
+  if (row.previous_pic_username && row.previous_pic_username === currentUser.username) return true;
   const fullName = String(currentUser.full_name || '').trim().toLowerCase();
   if (fullName && String(row.pic_name || '').toLowerCase().includes(fullName)) return true;
   return false;
+}
+
+// Mã 26: Chuẩn hóa Địa điểm giao hàng (Dropdown 3 lựa chọn + kiểm tra bắt buộc)
+const DELIVERY_PLACE_PRESETS = {
+  kyowa_factory: {
+    vi: 'Nhà máy Kyowa',
+    jp: '協和化工ベトナム工場渡し'
+  },
+  construction_site: {
+    vi: 'Tại chân công trình',
+    jp: '工事現場で引き渡し'
+  }
+};
+
+function normalizeDeliveryPlaceTerms(termsObj = {}) {
+  const t = (termsObj && typeof termsObj === 'object') ? { ...termsObj } : {};
+  const hasExplicitType = Object.prototype.hasOwnProperty.call(t, 'delivery_place_type');
+  let type = String(t.delivery_place_type || '').trim();
+  let vi = String(t.delivery_place_vi || '').trim();
+  let jp = String(t.delivery_place_jp || '').trim();
+
+  if (!hasExplicitType) {
+    // Tương thích dữ liệu báo giá cũ chưa có delivery_place_type
+    const lowerVi = vi.toLowerCase();
+    if (!vi) {
+      type = '';
+    } else if (lowerVi === 'nhà máy kyowa' || lowerVi.includes('nhà máy kyowa')) {
+      type = 'kyowa_factory';
+    } else if (lowerVi === 'tại chân công trình' || lowerVi === 'tại công trình') {
+      type = 'construction_site';
+    } else {
+      type = 'other';
+    }
+  }
+
+  if (type === 'kyowa_factory') {
+    vi = DELIVERY_PLACE_PRESETS.kyowa_factory.vi;
+    jp = DELIVERY_PLACE_PRESETS.kyowa_factory.jp;
+  } else if (type === 'construction_site') {
+    vi = DELIVERY_PLACE_PRESETS.construction_site.vi;
+    jp = DELIVERY_PLACE_PRESETS.construction_site.jp;
+  } else if (type === 'other') {
+    // Khi chọn Khác, không giữ lại text tiếng Nhật của 2 lựa chọn chuẩn cũ
+    if (!jp || jp === DELIVERY_PLACE_PRESETS.construction_site.jp || jp === DELIVERY_PLACE_PRESETS.kyowa_factory.jp) {
+      jp = vi;
+    }
+  } else {
+    type = '';
+    vi = '';
+    jp = '';
+  }
+
+  t.delivery_place_type = type;
+  t.delivery_place_vi = vi;
+  t.delivery_place_jp = jp;
+
+  const validForSave = Boolean(type && vi);
+  const saveCode = !validForSave
+    ? (type === 'other' ? 'DELIVERY_PLACE_CUSTOM_REQUIRED' : 'DELIVERY_PLACE_REQUIRED')
+    : '';
+  const saveError = !validForSave
+    ? (type === 'other'
+      ? 'Bạn đã chọn Địa điểm giao hàng "Khác", bắt buộc nhập nội dung địa điểm giao hàng trước khi lưu.'
+      : 'Vui lòng chọn Địa điểm giao hàng (Nhà máy Kyowa / Tại chân công trình / Khác) trước khi lưu hoặc gửi duyệt.')
+    : '';
+  const validForExport = Boolean(type && vi);
+  const exportError = validForExport
+    ? ''
+    : 'Vui lòng chọn Địa điểm giao hàng (Nhà máy Kyowa / Tại chân công trình / Khác) trước khi xuất PDF hoặc Excel.';
+
+  return { type, vi, jp, terms: t, validForSave, saveCode, saveError, validForExport, exportError };
+}
+
+function fmtVndServer(val) {
+  return Math.round(Number(val || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' đ';
+}
+
+const DIFF_ENUM_LABELS = {
+  flow_type: { basic: 'Báo giá căn bản', detailed: 'Báo giá chính thức' },
+  stamp_type: { longan: 'Mộc Long An', tayninh: 'Mộc Tây Ninh', none: 'Không đóng dấu' },
+  mgmt_fee_mode: { separate_to_b: 'Tách riêng sang mục Khác', included_in_a: 'Gộp trong mục Sản xuất' },
+  price_display_mode: {
+    itemized: 'Chi tiết từng thiết bị',
+    per_section: '1 giá từng hệ',
+    single_total: '1 giá tổng',
+    custom_groups: 'Gộp nhóm linh hoạt'
+  },
+  spec_detail_level: { basic: 'Cơ bản (Gọn)', detailed: 'Chi tiết (Đầy đủ)' }
+};
+
+// Mã 25(4) + Toàn bộ báo giá: Ghi lại TẤT CẢ các thay đổi trước và sau theo cấu trúc rõ ràng
+function buildQuotationStructuredDiff(existingRow, nextData) {
+  const entries = [];
+  const fmtEnum = (dict, v) => {
+    const s = String(v ?? '').trim();
+    return (dict && dict[s]) ? dict[s] : (s || '(trống)');
+  };
+  const addField = (group, field, beforeVal, afterVal, opts = {}) => {
+    if (opts.isMoney) {
+      const bNum = Math.round(Number(beforeVal || 0));
+      const aNum = Math.round(Number(afterVal || 0));
+      if (bNum !== aNum) {
+        entries.push({ group, field, type: 'changed', before: fmtVndServer(bNum), after: fmtVndServer(aNum) });
+      }
+      return;
+    }
+    if (opts.isBool) {
+      const bBool = Boolean(beforeVal);
+      const aBool = Boolean(afterVal);
+      if (bBool !== aBool) {
+        entries.push({
+          group,
+          field,
+          type: 'changed',
+          before: bBool ? (opts.trueLabel || 'Bật') : (opts.falseLabel || 'Tắt'),
+          after: aBool ? (opts.trueLabel || 'Bật') : (opts.falseLabel || 'Tắt')
+        });
+      }
+      return;
+    }
+    if (opts.isNum) {
+      const bNum = Number(beforeVal ?? 0);
+      const aNum = Number(afterVal ?? 0);
+      if (bNum !== aNum) {
+        const suf = opts.suffix || '';
+        entries.push({ group, field, type: 'changed', before: `${bNum}${suf}`, after: `${aNum}${suf}` });
+      }
+      return;
+    }
+    const bs = opts.enumMap ? fmtEnum(opts.enumMap, beforeVal) : String(beforeVal ?? '').trim();
+    const as = opts.enumMap ? fmtEnum(opts.enumMap, afterVal) : String(afterVal ?? '').trim();
+    if (bs !== as) {
+      entries.push({ group, field, type: 'changed', before: bs || '(trống)', after: as || '(trống)' });
+    }
+  };
+
+  // 1. Thông tin hành chính & Biểu mẫu
+  addField('Thông tin chung', 'Số báo giá', existingRow.quote_number, nextData.quote_number);
+  addField('Thông tin chung', 'Ngày báo giá', existingRow.quote_date, nextData.quote_date);
+  addField('Thông tin chung', 'Loại báo giá', existingRow.flow_type, nextData.flow_type, { enumMap: DIFF_ENUM_LABELS.flow_type });
+  addField('Thông tin chung', 'Tiêu đề biểu mẫu', existingRow.doc_title, nextData.doc_title);
+  addField('Thông tin chung', 'Thời gian đặt hàng (ngày)', existingRow.lead_time_days, nextData.lead_time_days, { isNum: true, suffix: ' ngày' });
+  addField('Thông tin chung', 'Ghi chú thời gian đặt hàng', existingRow.lead_time_note, nextData.lead_time_note);
+  addField('Thông tin chung', 'Địa chỉ nhà máy KKVN', existingRow.kkvn_address, nextData.kkvn_address);
+  addField('Thông tin chung', 'Con dấu sử dụng', existingRow.stamp_type, nextData.stamp_type, { enumMap: DIFF_ENUM_LABELS.stamp_type });
+  addField('Thông tin chung', 'Người duyệt', existingRow.approver_name, nextData.approver_name);
+  addField('Thông tin chung', 'SĐT Người duyệt', existingRow.approver_phone, nextData.approver_phone);
+  addField('Thông tin chung', 'Người phụ trách (PIC)', existingRow.pic_name, nextData.pic_name);
+  addField('Thông tin chung', 'SĐT Người phụ trách (PIC)', existingRow.pic_phone, nextData.pic_phone);
+  addField('Thông tin chung', 'Tên người ký bản in', existingRow.signer_name, nextData.signer_name);
+  addField('Thông tin chung', 'Ghi chú nội bộ', existingRow.internal_notes, nextData.internal_notes);
+
+  // 2. Thông tin Khách hàng & Dự án
+  addField('Khách hàng & Dự án', 'Tên công ty Khách hàng', existingRow.customer_name, nextData.customer_name);
+  addField('Khách hàng & Dự án', 'Địa chỉ Khách hàng', existingRow.customer_address, nextData.customer_address);
+  addField('Khách hàng & Dự án', 'SĐT Khách hàng', existingRow.customer_phone, nextData.customer_phone);
+  addField('Khách hàng & Dự án', 'Người liên hệ (KH)', existingRow.customer_contact, nextData.customer_contact);
+  addField('Khách hàng & Dự án', 'Tên Dự án', existingRow.project_name, nextData.project_name);
+  addField('Khách hàng & Dự án', 'Nơi lắp đặt', existingRow.install_location, nextData.install_location);
+
+  // 3. Thiết lập Giá, Phí, VAT & Hiển thị
+  let oldTerms = {};
+  try { oldTerms = JSON.parse(existingRow.terms_json || '{}'); } catch {}
+  const newTerms = nextData.terms || {};
+  addField('Giá, Phí & Hiển thị', 'Phương án phí QL/TK', existingRow.mgmt_fee_mode, nextData.mgmt_fee_mode, { enumMap: DIFF_ENUM_LABELS.mgmt_fee_mode });
+  addField('Giá, Phí & Hiển thị', 'Tỷ lệ phí QL/TK', oldTerms.mgmt_fee_percent ?? 5, newTerms.mgmt_fee_percent ?? 5, { isNum: true, suffix: '%' });
+  addField('Giá, Phí & Hiển thị', 'Tự động tính phí QL/TK', oldTerms.auto_calc_mgmt !== false, newTerms.auto_calc_mgmt !== false, { isBool: true });
+  addField('Giá, Phí & Hiển thị', 'Cách hiển thị giá', oldTerms.price_display_mode || 'itemized', newTerms.price_display_mode || 'itemized', { enumMap: DIFF_ENUM_LABELS.price_display_mode });
+  addField('Giá, Phí & Hiển thị', 'Mức thông số kỹ thuật', oldTerms.spec_detail_level || 'detailed', newTerms.spec_detail_level || 'detailed', { enumMap: DIFF_ENUM_LABELS.spec_detail_level });
+  addField('Giá, Phí & Hiển thị', 'Thuế suất VAT', existingRow.vat_percent ?? 0, nextData.vat_percent ?? 0, { isNum: true, suffix: '%' });
+  addField('Giá, Phí & Hiển thị', 'Nhãn tổng trước thuế', oldTerms.total_label_before_tax || '', newTerms.total_label_before_tax || '');
+
+  // 4. Điều kiện thương mại (Ghi chú ① → ⑦)
+  const oldDp = normalizeDeliveryPlaceTerms(oldTerms);
+  const newDp = normalizeDeliveryPlaceTerms(newTerms);
+  addField('Điều kiện thương mại', '① Thời hạn báo giá', oldTerms.validity_days ?? 30, newTerms.validity_days ?? 30, { isNum: true, suffix: ' ngày' });
+  const oldDpText = oldDp.vi ? (oldDp.jp && oldDp.jp !== oldDp.vi ? `${oldDp.vi} (${oldDp.jp})` : oldDp.vi) : '';
+  const newDpText = newDp.vi ? (newDp.jp && newDp.jp !== newDp.vi ? `${newDp.vi} (${newDp.jp})` : newDp.vi) : '';
+  addField('Điều kiện thương mại', '② Địa điểm giao hàng', oldDpText, newDpText);
+  addField('Điều kiện thương mại', '③ Thời gian giao hàng', oldTerms.delivery_days ?? 180, newTerms.delivery_days ?? 180, { isNum: true, suffix: ' ngày' });
+  addField('Điều kiện thương mại', '④ Thời hạn bảo hành', oldTerms.warranty_months ?? 12, newTerms.warranty_months ?? 12, { isNum: true, suffix: ' tháng' });
+  addField('Điều kiện thương mại', '⑤ Ghi chú phạm vi (LĐ/VC)', oldTerms.note_5_vi || '', newTerms.note_5_vi || '');
+  addField('Điều kiện thương mại', '⑤ Tô đỏ ghi chú', Boolean(oldTerms.note_5_highlight), Boolean(newTerms.note_5_highlight), { isBool: true, trueLabel: 'Có tô đỏ', falseLabel: 'Thường' });
+  const oldPay = (Array.isArray(oldTerms.payment_lines) ? oldTerms.payment_lines : []).map(x => String(x || '').trim()).filter(Boolean).join('\n');
+  const newPay = (Array.isArray(newTerms.payment_lines) ? newTerms.payment_lines : []).map(x => String(x || '').trim()).filter(Boolean).join('\n');
+  addField('Điều kiện thương mại', '⑥ Phương pháp thanh toán', oldPay, newPay);
+  addField('Điều kiện thương mại', '⑦ Tên tài khoản NH', oldTerms.bank_account_name_vi || '', newTerms.bank_account_name_vi || '');
+  addField('Điều kiện thương mại', '⑦ Số tài khoản NH', oldTerms.bank_account_no || '', newTerms.bank_account_no || '');
+  addField('Điều kiện thương mại', '⑦ Ngân hàng', oldTerms.bank_name_vi || '', newTerms.bank_name_vi || '');
+
+  // 5. Khu vực / Nhóm & Chi tiết từng Hạng mục
+  let oldSections = [];
+  try { oldSections = JSON.parse(existingRow.sections_json || '[]'); } catch {}
+  const newSections = Array.isArray(nextData.sections) ? nextData.sections : [];
+
+  const secMap = (secs) => {
+    const m = new Map();
+    secs.forEach((s, si) => {
+      const k = String(s.id || `sec-idx-${si}`);
+      m.set(k, { sec: s, idx: si, title: String(s.title || s.code || `Nhóm #${si + 1}`).trim() });
+    });
+    return m;
+  };
+  const oldSecMap = secMap(oldSections);
+  const newSecMap = secMap(newSections);
+
+  for (const [sk, ns] of newSecMap.entries()) {
+    if (!oldSecMap.has(sk)) {
+      entries.push({
+        group: 'Khu vực / Nhóm',
+        field: ns.title,
+        type: 'added',
+        before: '',
+        after: `Thêm mới khu vực (${(ns.sec.items || []).length} hạng mục)`
+      });
+    } else {
+      const os = oldSecMap.get(sk);
+      if (os.title !== ns.title) {
+        entries.push({ group: 'Khu vực / Nhóm', field: 'Đổi tên khu vực', type: 'changed', before: os.title, after: ns.title });
+      }
+      if (Boolean(os.sec.showSubtotal) !== Boolean(ns.sec.showSubtotal)) {
+        entries.push({
+          group: `Khu vực · ${ns.title}`,
+          field: 'Hiện dòng Cộng nhóm',
+          type: 'changed',
+          before: os.sec.showSubtotal ? 'Có hiện' : 'Ẩn',
+          after: ns.sec.showSubtotal ? 'Có hiện' : 'Ẩn'
+        });
+      }
+      if (String(os.sec.subtotalLabel || '').trim() !== String(ns.sec.subtotalLabel || '').trim()) {
+        entries.push({
+          group: `Khu vực · ${ns.title}`,
+          field: 'Nhãn dòng Cộng nhóm',
+          type: 'changed',
+          before: String(os.sec.subtotalLabel || '').trim() || '(trống)',
+          after: String(ns.sec.subtotalLabel || '').trim() || '(trống)'
+        });
+      }
+    }
+  }
+  for (const [sk, os] of oldSecMap.entries()) {
+    if (!newSecMap.has(sk)) {
+      entries.push({
+        group: 'Khu vực / Nhóm',
+        field: os.title,
+        type: 'removed',
+        before: `Đã xóa khu vực (${(os.sec.items || []).length} hạng mục)`,
+        after: ''
+      });
+    }
+  }
+
+  const fmtSubLines = (arr) => (Array.isArray(arr) ? arr : [])
+    .map(sl => [String(sl?.text || '').trim(), String(sl?.right_text || '').trim(), String(sl?.remark || '').trim()].filter(Boolean).join(' · '))
+    .filter(Boolean);
+
+  const flattenItems = (secs) => {
+    const map = new Map();
+    secs.forEach((s, si) => {
+      const secTitle = String(s.title || s.code || `Nhóm #${si + 1}`).trim();
+      (s.items || []).forEach((it, ii) => {
+        const key = String(it.id || `${si}-${ii}-${it.name_vi || it.name_jp || ''}`);
+        const compKeys = it.component_breakdown && typeof it.component_breakdown === 'object'
+          ? Object.entries(it.component_breakdown).map(([ck, cv]) => `${cv?.shortLabel || ck}:${cv?.included !== false ? 'Bật' : 'Tắt'}`).join(', ')
+          : '';
+        map.set(key, {
+          secTitle,
+          stt: String(it.stt ?? '').trim(),
+          name_jp: String(it.name_jp || '').trim(),
+          name_vi: String(it.name_vi || '').trim(),
+          displayName: String(it.name_vi || it.name_jp || `Mục #${ii + 1}`).trim(),
+          specs_text: String(it.specs_text || '').trim(),
+          unit: String(it.unit || '').trim(),
+          qty: Number(it.quantity ?? 1),
+          base_price: Math.round(Number(it.base_price || 0)),
+          adjustment: Number(it.adjustment ?? 1),
+          unit_price: Math.round(Number(it.unit_price || 0)),
+          total_price: Math.round(Number(it.total_price || 0)),
+          remark: String(it.remark || '').trim(),
+          merge_group: String(it.merge_group || '').trim(),
+          included: it.included !== false,
+          isHeader: it.item_type === 'system_header',
+          sub_lines: fmtSubLines(it.sub_lines),
+          comp_state: compKeys
+        });
+      });
+    });
+    return map;
+  };
+
+  const oldMap = flattenItems(oldSections);
+  const newMap = flattenItems(newSections);
+
+  for (const [k, nw] of newMap.entries()) {
+    if (!oldMap.has(k)) {
+      const desc = nw.isHeader
+        ? `Tiêu đề hệ [${nw.stt}] ${nw.displayName}`
+        : `SL: ${nw.qty} ${nw.unit} · Đơn giá: ${fmtVndServer(nw.unit_price)} · Thành tiền: ${fmtVndServer(nw.total_price)}${nw.specs_text ? ` · TS: ${nw.specs_text}` : ''}`;
+      entries.push({
+        group: `Hạng mục · ${nw.secTitle}`,
+        field: nw.displayName,
+        type: 'added',
+        before: '',
+        after: desc
+      });
+    } else {
+      const od = oldMap.get(k);
+      const itemPrefix = `Hạng mục · ${nw.secTitle}`;
+      const pushSub = (propLabel, b, a) => {
+        entries.push({
+          group: itemPrefix,
+          field: `${nw.displayName} → ${propLabel}`,
+          type: 'changed',
+          before: b,
+          after: a
+        });
+      };
+      if (od.secTitle !== nw.secTitle) pushSub('Thuộc khu vực', od.secTitle, nw.secTitle);
+      if (od.stt !== nw.stt) pushSub('STT', od.stt || '(trống)', nw.stt || '(trống)');
+      if (od.included !== nw.included) pushSub('Trạng thái báo giá', od.included ? 'Có báo giá' : 'Không báo giá', nw.included ? 'Có báo giá' : 'Không báo giá');
+      if (od.name_vi !== nw.name_vi) pushSub('Tên tiếng Việt', od.name_vi || '(trống)', nw.name_vi || '(trống)');
+      if (od.name_jp !== nw.name_jp) pushSub('Tên tiếng Nhật', od.name_jp || '(trống)', nw.name_jp || '(trống)');
+      if (od.specs_text !== nw.specs_text) pushSub('Thông số kỹ thuật', od.specs_text || '(trống)', nw.specs_text || '(trống)');
+      if (od.unit !== nw.unit) pushSub('Đơn vị', od.unit || '(trống)', nw.unit || '(trống)');
+      if (!nw.isHeader) {
+        if (od.qty !== nw.qty) pushSub('Số lượng', String(od.qty), String(nw.qty));
+        if (od.base_price !== nw.base_price) pushSub('Giá cơ bản (Base)', fmtVndServer(od.base_price), fmtVndServer(nw.base_price));
+        if (Math.abs(od.adjustment - nw.adjustment) > 0.0001) pushSub('Hệ số giá', `×${od.adjustment}`, `×${nw.adjustment}`);
+        if (od.unit_price !== nw.unit_price) pushSub('Đơn giá', fmtVndServer(od.unit_price), fmtVndServer(nw.unit_price));
+        if (od.total_price !== nw.total_price) pushSub('Thành tiền', fmtVndServer(od.total_price), fmtVndServer(nw.total_price));
+      }
+      if (od.remark !== nw.remark) pushSub('Ghi chú / Xuất xứ', od.remark || '(trống)', nw.remark || '(trống)');
+      if (od.merge_group !== nw.merge_group) pushSub('Nhóm gộp', od.merge_group || '(không gộp)', nw.merge_group || '(không gộp)');
+      if (od.comp_state !== nw.comp_state) pushSub('Cấu phần gói tháp', od.comp_state || '(trống)', nw.comp_state || '(trống)');
+      const oldSubStr = od.sub_lines.join('\n');
+      const newSubStr = nw.sub_lines.join('\n');
+      if (oldSubStr !== newSubStr) {
+        pushSub('Mô tả chi tiết / Dòng con', oldSubStr || '(trống)', newSubStr || '(trống)');
+      }
+    }
+  }
+  for (const [k, od] of oldMap.entries()) {
+    if (!newMap.has(k)) {
+      entries.push({
+        group: `Hạng mục · ${od.secTitle}`,
+        field: od.displayName,
+        type: 'removed',
+        before: od.isHeader ? `Tiêu đề hệ [${od.stt}]` : `SL: ${od.qty} ${od.unit} · Thành tiền: ${fmtVndServer(od.total_price)}`,
+        after: ''
+      });
+    }
+  }
+
+  // 6. Tổng hợp tiền
+  addField('Tổng hợp giá trị', 'Tổng trước thuế', existingRow.subtotal_before_tax, nextData.subtotal_before_tax, { isMoney: true });
+  addField('Tổng hợp giá trị', 'Thuế VAT', existingRow.vat_amount, nextData.vat_amount, { isMoney: true });
+  addField('Tổng hợp giá trị', 'Tổng cộng sau thuế', existingRow.total_after_tax, nextData.total_after_tax, { isMoney: true });
+
+  const lines = entries.map(e => {
+    if (e.type === 'added') return `+ Thêm ${e.field}: ${e.after}`;
+    if (e.type === 'removed') return `- Xóa ${e.field}: ${e.before}`;
+    return `${e.field}: ${e.before} → ${e.after}`;
+  });
+  return { entries, lines };
 }
 
 // Mã 21 & Mã 17: Chặn ghi tập trung trên server (đã xóa mềm, đã hủy, đã thay thế, đã duyệt/đã gửi)
@@ -379,6 +750,17 @@ function getQuoteExportBlock(row) {
       };
     }
   }
+  // Mã 26(3): Bắt buộc chọn Địa điểm giao hàng trước khi xuất PDF / Excel / Word / In
+  let parsedTerms = {};
+  try { parsedTerms = JSON.parse(row.terms_json || '{}'); } catch {}
+  const dp = normalizeDeliveryPlaceTerms(parsedTerms);
+  if (!dp.validForExport) {
+    return {
+      status: 400,
+      code: 'DELIVERY_PLACE_REQUIRED',
+      error: dp.exportError
+    };
+  }
   return null;
 }
 
@@ -387,14 +769,19 @@ function notifyQuoteStakeholders(quoteRow, actorUser, payload) {
   if (quoteRow.created_by && quoteRow.created_by !== actorUser.username) {
     recipients.add(quoteRow.created_by);
   }
-  const picRaw = String(quoteRow.pic_name || '').trim().toLowerCase();
-  if (picRaw) {
+  if (quoteRow.previous_pic_username && quoteRow.previous_pic_username !== actorUser.username) {
+    recipients.add(quoteRow.previous_pic_username);
+  }
+  const picNames = [quoteRow.pic_name, quoteRow.previous_pic_name]
+    .map(x => String(x || '').trim().toLowerCase())
+    .filter(Boolean);
+  if (picNames.length > 0) {
     const activeUsers = db.prepare('SELECT username, full_name FROM users WHERE is_active = 1').all();
     for (const u of activeUsers) {
       if (u.username === actorUser.username) continue;
       const fn = String(u.full_name || '').trim().toLowerCase();
       if (!fn) continue;
-      if (picRaw.includes(fn) || fn.includes(picRaw)) {
+      if (picNames.some(picRaw => picRaw.includes(fn) || fn.includes(picRaw))) {
         recipients.add(u.username);
       }
     }
@@ -808,12 +1195,26 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 403, { error: 'Bạn chỉ được phân quyền xem các báo giá do chính mình phụ trách.' });
         }
         const revisions = db.prepare('SELECT id, quote_number, revision, quote_date, status, is_deleted, total_after_tax, updated_at FROM quotations WHERE base_code = ? AND (COALESCE(is_deleted, 0) = 0 OR id = ?) ORDER BY revision ASC').all(row.base_code, row.id);
-        const auditHistory = db.prepare(`
-          SELECT id, username, full_name, action, details, created_at
+        const auditHistoryRaw = db.prepare(`
+          SELECT id, username, full_name, action, details, reason, changes_json, created_at
           FROM audit_logs
           WHERE details LIKE ?
-          ORDER BY id DESC LIMIT 40
+          ORDER BY id DESC LIMIT 100
         `).all(`%${row.quote_number}%`);
+        const auditHistory = auditHistoryRaw.map(h => {
+          let changes = [];
+          try { changes = h.changes_json ? JSON.parse(h.changes_json) : []; } catch {}
+          return {
+            id: h.id,
+            username: h.username,
+            full_name: h.full_name,
+            action: h.action,
+            details: h.details,
+            reason: h.reason || '',
+            changes: Array.isArray(changes) ? changes : [],
+            created_at: h.created_at
+          };
+        });
         return sendJson(res, 200, {
           ...formatQuoteRow(row, showCost),
           revisions,
@@ -837,6 +1238,18 @@ const server = http.createServer(async (req, res) => {
         }
         if (requestedStatus === 'pending_approval' && perms.canApproveQuote) {
           return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức, không cần gửi yêu cầu phê duyệt.' });
+        }
+
+        // Mã 26: Bắt buộc chọn Địa điểm giao hàng (và điền nội dung nếu chọn "Khác") trước khi lưu / gửi duyệt
+        const dpCreate = normalizeDeliveryPlaceTerms({
+          ...(body.terms || {}),
+          mgmt_fee_percent: Number(body.mgmt_fee_percent ?? body.terms?.mgmt_fee_percent ?? 5)
+        });
+        if (!dpCreate.validForSave) {
+          return sendJson(res, 400, {
+            code: dpCreate.saveCode || 'DELIVERY_PLACE_REQUIRED',
+            error: dpCreate.saveError
+          });
         }
 
         const isSelfApprovedOnCreate = requestedStatus === 'approved' && perms.canApproveQuote;
@@ -911,10 +1324,7 @@ const server = http.createServer(async (req, res) => {
           Number(body.vat_amount || 0),
           Number(body.total_after_tax || 0),
           JSON.stringify(body.sections || []),
-          JSON.stringify({
-            ...(body.terms || {}),
-            mgmt_fee_percent: Number(body.mgmt_fee_percent ?? body.terms?.mgmt_fee_percent ?? 5)
-          }),
+          JSON.stringify(dpCreate.terms),
           body.internal_notes || '',
           currentUser.username,
           isSelfApprovedOnCreate ? currentUser.full_name : null,
@@ -926,6 +1336,9 @@ const server = http.createServer(async (req, res) => {
 
         const created = db.prepare('SELECT * FROM quotations WHERE id = ?').get(info.lastInsertRowid);
         logAudit(currentUser.username, currentUser.full_name, 'CREATE_QUOTE', `Tạo ${basicFlow ? 'Báo giá căn bản' : 'Báo giá chính thức'} ${created.quote_number} - KH: ${created.customer_name}`);
+        if (dpCreate.type === 'other' && dpCreate.vi) {
+          logAudit(currentUser.username, currentUser.full_name, 'DELIVERY_PLACE_CUSTOM', `Địa điểm giao hàng nhập tay (Khác) trên báo giá ${created.quote_number}: "${dpCreate.vi}"`);
+        }
         if (isSelfApprovedOnCreate) {
           logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${created.quote_number} (Người duyệt: ${currentUser.full_name})`);
         } else if (created.status === 'pending_approval') {
@@ -959,10 +1372,16 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        // Rule 2: Only the creator of the quotation or an Admin can edit it
+        // Rule 2 + Mã 25: Người tạo, Admin, hoặc Giám đốc (có quyền duyệt) sửa trực tiếp báo giá chính thức ở trạng thái Cần chỉnh sửa (rejected)
         const isCreator = existing.created_by === currentUser.username;
         const isAdmin = currentUser.role === 'admin';
-        if (!isCreator && !isAdmin) {
+        const isDirectorEmergencyEdit = Boolean(
+          !isBasicFlow(existing) &&
+          existing.status === 'rejected' &&
+          perms.canApproveQuote &&
+          !isCreator
+        );
+        if (!isCreator && !isAdmin && !isDirectorEmergencyEdit) {
           return sendJson(res, 403, {
             error: `Chỉ người tạo báo giá (@${existing.created_by}) hoặc Admin mới có quyền chỉnh sửa báo giá này.`
           });
@@ -977,12 +1396,36 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: 'Báo giá căn bản không cần phê duyệt. Vui lòng dùng nút "Gửi báo giá".' });
         }
 
-        // Mã 20 & Mục 24 (4/12): Kiểm tra quyền chuyển trạng thái khi lưu
+        // Mã 26: Bắt buộc chọn Địa điểm giao hàng (và điền nội dung nếu chọn "Khác") trước khi lưu / gửi duyệt
+        let existingTermsObj = {};
+        try { existingTermsObj = JSON.parse(existing.terms_json || '{}'); } catch {}
+        const mergedNextTermsRaw = {
+          ...(body.terms || existingTermsObj),
+          mgmt_fee_percent: Number(body.mgmt_fee_percent ?? body.terms?.mgmt_fee_percent ?? existingTermsObj.mgmt_fee_percent ?? 5)
+        };
+        const dpUpdate = normalizeDeliveryPlaceTerms(mergedNextTermsRaw);
+        if (!dpUpdate.validForSave) {
+          return sendJson(res, 400, {
+            code: dpUpdate.saveCode || 'DELIVERY_PLACE_REQUIRED',
+            error: dpUpdate.saveError
+          });
+        }
+
+        // Mã 25(4): Khi Giám đốc sửa trực tiếp báo giá Cần chỉnh sửa của Sales, BẮT BUỘC phải nhập lý do chỉnh sửa
+        const editReason = String(body.edit_reason || '').trim();
+        if (isDirectorEmergencyEdit && !editReason) {
+          return sendJson(res, 400, {
+            code: 'EDIT_REASON_REQUIRED',
+            error: 'Khi Giám đốc sửa trực tiếp báo giá Cần chỉnh sửa, bắt buộc nhập lý do chỉnh sửa trước khi lưu.'
+          });
+        }
+
+        // Mã 20, Mục 24 (4/12) & Mã 25: Kiểm tra quyền chuyển trạng thái khi lưu
         if (nextStatus === 'approved') {
           if (!perms.canApproveQuote) {
             return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
           }
-          if (!isCreator) {
+          if (!isCreator && !isDirectorEmergencyEdit) {
             return sendJson(res, 403, { error: `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Báo giá của @${existing.created_by} đang Đang soạn, vui lòng chờ người lập Gửi duyệt.` });
           }
         }
@@ -1011,11 +1454,55 @@ const server = http.createServer(async (req, res) => {
           ? Number(body.subtotal_cost)
           : existing.subtotal_cost;
 
+        const nextSectionsObj = body.sections || JSON.parse(existing.sections_json || '[]');
+        // Ghi lại TẤT CẢ thay đổi trước/sau cho mọi lần lưu báo giá (cả Giám đốc lẫn Sales/Admin)
+        const diffResult = buildQuotationStructuredDiff(existing, {
+          quote_number: body.quote_number || existing.quote_number,
+          quote_date: body.quote_date || existing.quote_date,
+          flow_type: nextFlowType,
+          doc_title: body.doc_title || existing.doc_title,
+          lead_time_days: Number(body.lead_time_days ?? existing.lead_time_days),
+          lead_time_note: body.lead_time_note ?? existing.lead_time_note,
+          kkvn_address: body.kkvn_address ?? existing.kkvn_address,
+          stamp_type: body.stamp_type ?? existing.stamp_type,
+          approver_name: body.approver_name ?? existing.approver_name,
+          approver_phone: body.approver_phone ?? existing.approver_phone,
+          pic_name: body.pic_name ?? existing.pic_name,
+          pic_phone: body.pic_phone ?? existing.pic_phone,
+          signer_name: body.signer_name ?? existing.signer_name,
+          internal_notes: body.internal_notes ?? existing.internal_notes,
+          customer_name: body.customer_name ?? existing.customer_name,
+          customer_address: body.customer_address ?? existing.customer_address,
+          customer_phone: body.customer_phone ?? existing.customer_phone,
+          customer_contact: body.customer_contact ?? existing.customer_contact,
+          project_name: body.project_name ?? existing.project_name,
+          install_location: body.install_location ?? existing.install_location,
+          vat_percent: Number(body.vat_percent ?? existing.vat_percent),
+          vat_amount: Number(body.vat_amount ?? existing.vat_amount),
+          mgmt_fee_mode: body.mgmt_fee_mode || existing.mgmt_fee_mode,
+          subtotal_before_tax: Number(body.subtotal_before_tax ?? existing.subtotal_before_tax),
+          total_after_tax: Number(body.total_after_tax ?? existing.total_after_tax),
+          sections: nextSectionsObj,
+          terms: dpUpdate.terms
+        });
+        const diffEntries = diffResult.entries;
+        const diffLines = diffResult.lines;
+
         const isApprovingNow = nextStatus === 'approved' && existing.status !== 'approved';
-        const isSelfApproveNow = isApprovingNow && (existing.created_by === currentUser.username || existing.status !== 'pending_approval');
+        const isDirectorEditedApprove = isApprovingNow && (isDirectorEmergencyEdit || Number(existing.director_edit_mode || 0) === 1);
+        const isSelfApproveNow = isApprovingNow && !isDirectorEditedApprove && (existing.created_by === currentUser.username || existing.status !== 'pending_approval');
         const nextApprovedBy = isApprovingNow ? currentUser.full_name : existing.approved_by;
         const nextApprovedAt = isApprovingNow ? nowVN() : existing.approved_at;
-        const nextApprovalType = isApprovingNow ? (isSelfApproveNow ? 'self_approved' : 'approved') : (existing.approval_type || '');
+        const nextApprovalType = isApprovingNow
+          ? (isDirectorEditedApprove ? 'director_edited_approved' : (isSelfApproveNow ? 'self_approved' : 'approved'))
+          : (existing.approval_type || '');
+
+        const nextDirectorEditMode = (isDirectorEmergencyEdit || Number(existing.director_edit_mode || 0) === 1) ? 1 : 0;
+        const nextDirectorEditedBy = isDirectorEmergencyEdit ? currentUser.username : (existing.director_edited_by || '');
+        const nextDirectorEditedByName = isDirectorEmergencyEdit ? currentUser.full_name : (existing.director_edited_by_name || '');
+        const nextDirectorEditedAt = isDirectorEmergencyEdit ? nowVN() : (existing.director_edited_at || '');
+        const nextPrevPicUser = isDirectorEmergencyEdit ? (existing.previous_pic_username || existing.created_by || '') : (existing.previous_pic_username || '');
+        const nextPrevPicName = isDirectorEmergencyEdit ? (existing.previous_pic_name || existing.pic_name || '') : (existing.previous_pic_name || '');
 
         db.prepare(`
           UPDATE quotations SET
@@ -1057,6 +1544,12 @@ const server = http.createServer(async (req, res) => {
             approved_by = ?,
             approved_at = ?,
             approval_type = ?,
+            director_edit_mode = ?,
+            director_edited_by = ?,
+            director_edited_by_name = ?,
+            director_edited_at = ?,
+            previous_pic_username = ?,
+            previous_pic_name = ?,
             edit_version = COALESCE(edit_version, 1) + 1,
             updated_by = ?,
             updated_by_name = ?,
@@ -1095,41 +1588,84 @@ const server = http.createServer(async (req, res) => {
           Number(body.vat_percent ?? existing.vat_percent),
           Number(body.vat_amount ?? existing.vat_amount),
           Number(body.total_after_tax ?? existing.total_after_tax),
-          JSON.stringify(body.sections || JSON.parse(existing.sections_json)),
-          JSON.stringify({
-            ...(body.terms || JSON.parse(existing.terms_json)),
-            mgmt_fee_percent: Number(body.mgmt_fee_percent ?? body.terms?.mgmt_fee_percent ?? JSON.parse(existing.terms_json || '{}').mgmt_fee_percent ?? 5)
-          }),
+          JSON.stringify(nextSectionsObj),
+          JSON.stringify(dpUpdate.terms),
           body.internal_notes ?? existing.internal_notes,
           nextApprovedBy,
           nextApprovedAt,
           nextApprovalType,
+          nextDirectorEditMode,
+          nextDirectorEditedBy,
+          nextDirectorEditedByName,
+          nextDirectorEditedAt,
+          nextPrevPicUser,
+          nextPrevPicName,
           currentUser.username,
           currentUser.full_name,
           id
         );
 
         const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
-        logAudit(currentUser.username, currentUser.full_name, 'UPDATE_QUOTE', `Cập nhật báo giá ${updated.quote_number}`);
-        if (isApprovingNow) {
-          if (isSelfApproveNow) {
-            logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
-          } else {
-            logAudit(currentUser.username, currentUser.full_name, 'APPROVE_QUOTE', `Phê duyệt báo giá ${updated.quote_number} của @${updated.created_by} (Người duyệt: ${currentUser.full_name})`);
-          }
-        } else if (nextStatus === 'pending_approval' && existing.status !== 'pending_approval') {
-          logAudit(currentUser.username, currentUser.full_name, 'SUBMIT_APPROVAL', `Gửi duyệt báo giá ${updated.quote_number} lên Giám đốc`);
+        const oldDp = normalizeDeliveryPlaceTerms(existingTermsObj);
+        if (dpUpdate.type === 'other' && dpUpdate.vi && (oldDp.type !== 'other' || oldDp.vi !== dpUpdate.vi)) {
+          logAudit(
+            currentUser.username,
+            currentUser.full_name,
+            'DELIVERY_PLACE_CUSTOM',
+            `Địa điểm giao hàng nhập tay (Khác) trên báo giá ${updated.quote_number}: "${dpUpdate.vi}"${oldDp.vi ? ` (Trước đó: "${oldDp.vi}")` : ''}`
+          );
+        }
+
+        if (isDirectorEmergencyEdit) {
+          const diffSummary = diffLines.length > 0 ? diffLines.join(' ; ') : 'Không thay đổi giá trị trường dữ liệu';
+          logAudit(
+            currentUser.username,
+            currentUser.full_name,
+            isApprovingNow ? 'DIRECTOR_EDIT_APPROVE_QUOTE' : 'DIRECTOR_EDIT_QUOTE',
+            `[Giám đốc chỉnh sửa và duyệt] ${isApprovingNow ? 'Lưu chỉnh sửa và phê duyệt' : 'Lưu chỉnh sửa trực tiếp'} báo giá ${updated.quote_number} (${diffEntries.length} thay đổi) — Người thực hiện: ${currentUser.full_name}`,
+            { reason: editReason, changes: diffEntries }
+          );
           const fmtAmt = Math.round(Number(updated.total_after_tax || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-          notifyApprovers(currentUser.username, {
+          notifyQuoteStakeholders(existing, currentUser, {
             actor_username: currentUser.username,
             actor_name: currentUser.full_name,
-            type: 'pending_approval',
-            title: `Yêu cầu duyệt báo giá ${updated.quote_number}`,
-            message: `${currentUser.full_name} gửi duyệt báo giá cho KH ${updated.customer_name} (${fmtAmt} đ).`,
+            type: isApprovingNow ? 'approved' : 'director_editing',
+            title: isApprovingNow
+              ? `Giám đốc đã sửa trực tiếp và duyệt báo giá ${updated.quote_number}`
+              : `Giám đốc đã sửa trực tiếp báo giá ${updated.quote_number}`,
+            message: `${currentUser.full_name} ${isApprovingNow ? 'đã sửa và phê duyệt' : 'vừa lưu chỉnh sửa'} báo giá ${updated.quote_number} (KH: ${updated.customer_name}, ${fmtAmt} đ, ${diffEntries.length} thay đổi). Lý do: ${editReason}`,
             quote_id: updated.id,
             quote_number: updated.quote_number,
-            target_tab: 'flow2'
+            target_tab: isApprovingNow ? 'print' : 'flow2'
           });
+        } else {
+          logAudit(
+            currentUser.username,
+            currentUser.full_name,
+            'UPDATE_QUOTE',
+            `Cập nhật báo giá ${updated.quote_number}${diffEntries.length > 0 ? ` (${diffEntries.length} thay đổi)` : ''}`,
+            { reason: editReason, changes: diffEntries }
+          );
+          if (isApprovingNow) {
+            if (isSelfApproveNow) {
+              logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
+            } else {
+              logAudit(currentUser.username, currentUser.full_name, 'APPROVE_QUOTE', `Phê duyệt báo giá ${updated.quote_number} của @${updated.created_by} (Người duyệt: ${currentUser.full_name})`);
+            }
+          } else if (nextStatus === 'pending_approval' && existing.status !== 'pending_approval') {
+            logAudit(currentUser.username, currentUser.full_name, 'SUBMIT_APPROVAL', `Gửi duyệt báo giá ${updated.quote_number} lên Giám đốc`);
+            const fmtAmt = Math.round(Number(updated.total_after_tax || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            notifyApprovers(currentUser.username, {
+              actor_username: currentUser.username,
+              actor_name: currentUser.full_name,
+              type: 'pending_approval',
+              title: `Yêu cầu duyệt báo giá ${updated.quote_number}`,
+              message: `${currentUser.full_name} gửi duyệt báo giá cho KH ${updated.customer_name} (${fmtAmt} đ).`,
+              quote_id: updated.id,
+              quote_number: updated.quote_number,
+              target_tab: 'flow2'
+            });
+          }
         }
         return sendJson(res, 200, formatQuoteRow(updated, showCost));
       }
@@ -1283,7 +1819,8 @@ const server = http.createServer(async (req, res) => {
           currentUser.username,
           currentUser.full_name,
           'CANCEL_QUOTE',
-          `Hủy báo giá ${existing.quote_number} (Trạng thái cũ: ${existing.status}) bởi ${currentUser.full_name} lúc ${cancelledAt}. Lý do: ${reason}`
+          `Hủy báo giá ${existing.quote_number} (Trạng thái cũ: ${existing.status}) bởi ${currentUser.full_name} lúc ${cancelledAt}`,
+          { reason }
         );
 
         // Thông báo cho nhân viên phụ trách (created_by + PIC)
@@ -1375,6 +1912,16 @@ const server = http.createServer(async (req, res) => {
         const canSend = Boolean(existing.created_by === currentUser.username || currentUser.role === 'admin' || perms.canApproveQuote);
         if (!canSend) {
           return sendJson(res, 403, { error: 'Chỉ người lập báo giá hoặc Quản lý/Admin mới có quyền gửi báo giá này.' });
+        }
+        // Mã 26(3): Báo giá căn bản cũng bắt buộc chọn Địa điểm giao hàng trước khi xuất/gửi
+        let basicTermsObj = {};
+        try { basicTermsObj = JSON.parse(existing.terms_json || '{}'); } catch {}
+        const dpBasic = normalizeDeliveryPlaceTerms(basicTermsObj);
+        if (!dpBasic.validForExport) {
+          return sendJson(res, 400, {
+            code: 'DELIVERY_PLACE_REQUIRED',
+            error: dpBasic.exportError
+          });
         }
 
         const body = await readJsonBody(req).catch(() => ({}));
@@ -1608,6 +2155,124 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, quote: formatQuoteRow(updated, showCost) });
       }
 
+      // Mã 25: GIÁM ĐỐC BẮT ĐẦU SỬA TRỰC TIẾP & TÙY CHỌN CHUYỂN PHỤ TRÁCH (PIC) KHI BG Ở TRẠNG THÁI CẦN CHỈNH SỬA
+      const directorTakeoverMatch = pathname.match(/^\/api\/quotations\/(\d+)\/director-takeover$/);
+      if (directorTakeoverMatch && method === 'POST') {
+        const id = Number(directorTakeoverMatch[1]);
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+
+        if (!perms.canApproveQuote) {
+          return sendJson(res, 403, { error: 'Chỉ Giám đốc / Quản lý có quyền phê duyệt mới được thực hiện thao tác này.' });
+        }
+
+        const writeBlock = getQuoteWriteBlock(existing);
+        if (writeBlock) {
+          return sendJson(res, writeBlock.status, {
+            ...writeBlock,
+            quote: formatQuoteRow(existing, showCost)
+          });
+        }
+
+        if (isBasicFlow(existing)) {
+          return sendJson(res, 400, { error: 'Chế độ Giám đốc xử lý gấp chỉ áp dụng cho Báo giá chính thức ở trạng thái Cần chỉnh sửa.' });
+        }
+        if (existing.status !== 'rejected') {
+          return sendJson(res, 400, { error: 'Chỉ áp dụng khi báo giá chính thức đang ở trạng thái Cần chỉnh sửa.' });
+        }
+
+        const body = await readJsonBody(req).catch(() => ({}));
+        const serverVersion = Number(existing.edit_version || 1);
+        if (body.edit_version !== undefined && body.edit_version !== null && Number(body.edit_version) !== serverVersion) {
+          const lastEditor = existing.updated_by_name || existing.updated_by || existing.pic_name || 'người dùng khác';
+          return sendJson(res, 409, {
+            code: 'VERSION_CONFLICT',
+            error: `Báo giá đã được cập nhật bởi ${lastEditor}, vui lòng tải lại`,
+            updated_by: existing.updated_by || '',
+            updated_by_name: lastEditor,
+            updated_at: existing.updated_at || '',
+            current_version: serverVersion
+          });
+        }
+
+        const transferPic = body.transfer_pic !== false;
+        const prevPicUser = existing.previous_pic_username || existing.created_by || '';
+        const prevPicName = existing.previous_pic_name || existing.pic_name || '';
+        const nextPicName = transferPic ? currentUser.full_name : existing.pic_name;
+        const nextPicPhone = transferPic ? (currentUser.phone || existing.pic_phone || '') : existing.pic_phone;
+        const startedAt = nowVN();
+
+        db.prepare(`
+          UPDATE quotations
+          SET pic_name = ?,
+              pic_phone = ?,
+              director_edit_mode = 1,
+              director_edited_by = ?,
+              director_edited_by_name = ?,
+              director_edited_at = ?,
+              previous_pic_username = ?,
+              previous_pic_name = ?,
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?,
+              updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
+          WHERE id = ?
+        `).run(
+          nextPicName,
+          nextPicPhone,
+          currentUser.username,
+          currentUser.full_name,
+          startedAt,
+          prevPicUser,
+          prevPicName,
+          currentUser.username,
+          currentUser.full_name,
+          id
+        );
+
+        const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        const takeoverChanges = [];
+        if (transferPic && String(prevPicName || '').trim() !== String(nextPicName || '').trim()) {
+          takeoverChanges.push({
+            group: 'Thông tin chung',
+            field: 'Người phụ trách (PIC)',
+            type: 'changed',
+            before: prevPicName || '(trống)',
+            after: nextPicName || '(trống)'
+          });
+        }
+        if (transferPic && String(existing.pic_phone || '').trim() !== String(nextPicPhone || '').trim()) {
+          takeoverChanges.push({
+            group: 'Thông tin chung',
+            field: 'SĐT Người phụ trách (PIC)',
+            type: 'changed',
+            before: existing.pic_phone || '(trống)',
+            after: nextPicPhone || '(trống)'
+          });
+        }
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'DIRECTOR_TAKEOVER_EDIT',
+          `[Giám đốc chỉnh sửa và duyệt] ${currentUser.full_name} bắt đầu sửa trực tiếp báo giá ${updated.quote_number} (${transferPic ? 'chuyển PIC sang Giám đốc' : 'giữ nguyên PIC cũ'}) lúc ${startedAt}`,
+          { changes: takeoverChanges }
+        );
+
+        // Mã 25(5): Thông báo ngay cho Sales phụ trách trước đó khi Giám đốc bắt đầu sửa
+        notifyQuoteStakeholders(existing, currentUser, {
+          actor_username: currentUser.username,
+          actor_name: currentUser.full_name,
+          type: 'director_editing',
+          title: `Giám đốc bắt đầu chỉnh sửa báo giá ${updated.quote_number}`,
+          message: `${currentUser.full_name} đã bắt đầu sửa trực tiếp báo giá ${updated.quote_number} (KH: ${updated.customer_name})${transferPic ? ` và chuyển người phụ trách từ "${prevPicName || '—'}" sang "${nextPicName}"` : ''}.`,
+          quote_id: updated.id,
+          quote_number: updated.quote_number,
+          target_tab: 'flow2'
+        });
+
+        return sendJson(res, 200, { success: true, quote: formatQuoteRow(updated, showCost) });
+      }
+
       const statusMatch = pathname.match(/^\/api\/quotations\/(\d+)\/status$/);
       if (statusMatch && method === 'POST') {
         const id = Number(statusMatch[1]);
@@ -1657,9 +2322,10 @@ const server = http.createServer(async (req, res) => {
 
         if (nextStatus === 'approved') {
           const isCreator = existing.created_by === currentUser.username;
-          if (existing.status !== 'pending_approval' && !isCreator) {
+          const isDirectorRejectedApprove = !isBasicFlow(existing) && existing.status === 'rejected' && perms.canApproveQuote;
+          if (existing.status !== 'pending_approval' && !isCreator && !isDirectorRejectedApprove) {
             return sendJson(res, 403, {
-              error: `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Báo giá của @${existing.created_by} đang ở trạng thái Đang soạn / Cần chỉnh sửa và chưa gửi duyệt.`
+              error: `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Báo giá của @${existing.created_by} đang ở trạng thái Đang soạn và chưa gửi duyệt.`
             });
           }
         }
@@ -1685,6 +2351,19 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        if (nextStatus === 'pending_approval' || nextStatus === 'approved') {
+          // Mã 26: Không cho Gửi duyệt hoặc Phê duyệt nếu báo giá chưa chọn Địa điểm giao hàng
+          let statusTermsObj = {};
+          try { statusTermsObj = JSON.parse(existing.terms_json || '{}'); } catch {}
+          const dpStatus = normalizeDeliveryPlaceTerms(statusTermsObj);
+          if (!dpStatus.validForSave) {
+            return sendJson(res, 400, {
+              code: dpStatus.saveCode || 'DELIVERY_PLACE_REQUIRED',
+              error: dpStatus.saveError
+            });
+          }
+        }
+
         if (nextStatus === 'sent') {
           if (existing.status !== 'approved') {
             return sendJson(res, 400, { error: 'Chỉ báo giá chính thức Đã duyệt mới có thể đánh dấu Đã gửi KH.' });
@@ -1697,13 +2376,23 @@ const server = http.createServer(async (req, res) => {
         }
 
         const isApproving = nextStatus === 'approved';
-        const isSelfApprove = isApproving && existing.created_by === currentUser.username;
+        const isDirectorEditedApprove = isApproving && !isBasicFlow(existing) && (
+          Number(existing.director_edit_mode || 0) === 1 ||
+          (existing.status === 'rejected' && existing.created_by !== currentUser.username)
+        );
+        const isSelfApprove = isApproving && !isDirectorEditedApprove && existing.created_by === currentUser.username;
         const keepApprovedInfo = nextStatus === 'sent';
         const approvedBy = isApproving ? currentUser.full_name : (keepApprovedInfo ? existing.approved_by : null);
         const approvedAt = isApproving ? nowVN() : (keepApprovedInfo ? existing.approved_at : null);
         const approvalType = isApproving
-          ? (isSelfApprove ? 'self_approved' : 'approved')
+          ? (isDirectorEditedApprove ? 'director_edited_approved' : (isSelfApprove ? 'self_approved' : 'approved'))
           : (keepApprovedInfo ? (existing.approval_type || '') : '');
+        const nextDirectorEditModeStatus = (isDirectorEditedApprove || Number(existing.director_edit_mode || 0) === 1) ? 1 : 0;
+        const nextDirBy = isDirectorEditedApprove ? (existing.director_edited_by || currentUser.username) : (existing.director_edited_by || '');
+        const nextDirByName = isDirectorEditedApprove ? (existing.director_edited_by_name || currentUser.full_name) : (existing.director_edited_by_name || '');
+        const nextDirAt = isDirectorEditedApprove ? (existing.director_edited_at || nowVN()) : (existing.director_edited_at || '');
+        const nextPrevUserStatus = isDirectorEditedApprove ? (existing.previous_pic_username || existing.created_by || '') : (existing.previous_pic_username || '');
+        const nextPrevNameStatus = isDirectorEditedApprove ? (existing.previous_pic_name || existing.pic_name || '') : (existing.previous_pic_name || '');
 
         const isMarkingSent = nextStatus === 'sent';
         const sentAt = isMarkingSent ? nowVN() : (existing.sent_at || '');
@@ -1714,16 +2403,26 @@ const server = http.createServer(async (req, res) => {
         db.prepare(`
           UPDATE quotations
           SET status = ?, approved_by = ?, approved_at = ?, approval_type = ?,
+              director_edit_mode = ?, director_edited_by = ?, director_edited_by_name = ?, director_edited_at = ?,
+              previous_pic_username = ?, previous_pic_name = ?,
               sent_at = ?, sent_date = ?, sent_method = ?, sent_by = ?,
               edit_version = COALESCE(edit_version, 1) + 1,
               updated_by = ?, updated_by_name = ?,
               updated_at = datetime('now', '+7 hours')
           WHERE id = ?
-        `).run(nextStatus, approvedBy, approvedAt, approvalType, sentAt, sentDate, sentMethod, sentBy, currentUser.username, currentUser.full_name, id);
+        `).run(
+          nextStatus, approvedBy, approvedAt, approvalType,
+          nextDirectorEditModeStatus, nextDirBy, nextDirByName, nextDirAt,
+          nextPrevUserStatus, nextPrevNameStatus,
+          sentAt, sentDate, sentMethod, sentBy,
+          currentUser.username, currentUser.full_name, id
+        );
         const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
 
         if (isApproving) {
-          if (isSelfApprove) {
+          if (isDirectorEditedApprove) {
+            logAudit(currentUser.username, currentUser.full_name, 'DIRECTOR_EDIT_APPROVE_QUOTE', `[Giám đốc chỉnh sửa và duyệt] Phê duyệt báo giá ${updated.quote_number} của @${updated.created_by} (Người duyệt: ${currentUser.full_name})`);
+          } else if (isSelfApprove) {
             logAudit(currentUser.username, currentUser.full_name, 'SELF_APPROVE_QUOTE', `Giám đốc tự duyệt báo giá ${updated.quote_number} (Người duyệt: ${currentUser.full_name})`);
           } else {
             logAudit(currentUser.username, currentUser.full_name, 'APPROVE_QUOTE', `Phê duyệt báo giá ${updated.quote_number} của @${updated.created_by} (Người duyệt: ${currentUser.full_name})`);
@@ -1754,19 +2453,18 @@ const server = http.createServer(async (req, res) => {
             target_tab: 'flow2'
           });
         } else if (nextStatus === 'approved') {
-          if (updated.created_by && updated.created_by !== currentUser.username) {
-            createNotification({
-              recipient_username: updated.created_by,
-              actor_username: currentUser.username,
-              actor_name: currentUser.full_name,
-              type: 'approved',
-              title: `Báo giá ${updated.quote_number} đã được phê duyệt`,
-              message: `${currentUser.full_name} đã phê duyệt báo giá KH ${updated.customer_name} (${fmtAmt} đ). Có thể xuất PDF gửi khách hàng.`,
-              quote_id: updated.id,
-              quote_number: updated.quote_number,
-              target_tab: 'print'
-            });
-          }
+          notifyQuoteStakeholders(existing, currentUser, {
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'approved',
+            title: isDirectorEditedApprove
+              ? `Giám đốc chỉnh sửa và duyệt báo giá ${updated.quote_number}`
+              : `Báo giá ${updated.quote_number} đã được phê duyệt`,
+            message: `${currentUser.full_name} ${isDirectorEditedApprove ? 'đã chỉnh sửa và phê duyệt' : 'đã phê duyệt'} báo giá KH ${updated.customer_name} (${fmtAmt} đ). Có thể xuất PDF gửi khách hàng.`,
+            quote_id: updated.id,
+            quote_number: updated.quote_number,
+            target_tab: 'print'
+          });
         } else if (nextStatus === 'rejected') {
           if (updated.created_by && updated.created_by !== currentUser.username) {
             createNotification({
