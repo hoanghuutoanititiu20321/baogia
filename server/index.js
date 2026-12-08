@@ -2946,7 +2946,9 @@ const server = http.createServer(async (req, res) => {
     // =========================================================================
     // STATIC FILES (Tự chống cache Cloudflare & trình duyệt cho HTML/JS/CSS)
     // =========================================================================
-    let relPath = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
+    let relPath = pathname === '/' ? '/index.html'
+      : (pathname === '/huong-dan' || pathname === '/huong-dan/') ? '/huong-dan.html'
+      : decodeURIComponent(pathname);
     const safePath = path.normalize(relPath).replace(/^(\.\.[\/\\])+/, '');
     const filePath = path.join(PUBLIC_DIR, safePath);
 
@@ -2973,7 +2975,8 @@ const server = http.createServer(async (req, res) => {
         return res.end(html);
       }
 
-      const isAppBundle = (safePath === '\\app.js' || safePath === '/app.js' || safePath === 'app.js' ||
+      const isAppBundle = (ext === '.html' ||
+        safePath === '\\app.js' || safePath === '/app.js' || safePath === 'app.js' ||
         safePath === '\\styles.css' || safePath === '/styles.css' || safePath === 'styles.css');
       const cacheHeaders = isAppBundle
         ? {

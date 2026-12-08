@@ -1,563 +1,1171 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+    <title>Hệ Thống Lập Báo Giá – Kyowa Kako Việt Nam (KKVN)</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
 
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
-  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
-  <title>Hệ Thống Lập Báo Giá – Kyowa Kako Việt Nam (KKVN)</title>
-  <link rel="stylesheet" href="/styles.css">
-</head>
-
-<body>
-
-  <!-- =========================================================================
+  <body>
+    <!-- =========================================================================
        ENTERPRISE LOGIN OVERLAY SCREEN (PRODUCTION)
        ========================================================================= -->
-  <div id="loginOverlay" class="login-overlay hidden">
-    <div class="login-card">
-      <!-- Left: Corporate Branding & Animated Scrubber Tower Schematic -->
-      <div class="login-hero-panel">
-        <div>
-          <div class="login-hero-badge">
-            <span>協和化工株式会社</span>
-            <span>•</span>
-            <span>KYOWA KAKO VIET NAM</span>
+    <div id="loginOverlay" class="login-overlay hidden">
+      <div class="login-card">
+        <!-- Left: Corporate Branding & Animated Scrubber Tower Schematic -->
+        <div class="login-hero-panel">
+          <div>
+            <div class="login-hero-badge">
+              <span>協和化工株式会社</span>
+              <span>•</span>
+              <span>KYOWA KAKO VIET NAM</span>
+            </div>
+
+            <h2 class="login-hero-title">
+              Hệ Thống Quản Lý Cấu Hình &amp; Báo Giá Kỹ Thuật
+            </h2>
+
+            <!-- Animated Technical Blueprint of Kyowa Kako Scrubber System -->
+            <div class="tower-blueprint-box">
+              <div class="blueprint-top-meta">
+                <span>CAD SCHEMATIC // WET SCRUBBER SYSTEM</span>
+                <div class="blueprint-series-tags">
+                  <span>FSD</span>
+                  <span>FSW</span>
+                  <span>EMR-HR</span>
+                </div>
+              </div>
+
+              <svg
+                class="scrubber-svg"
+                viewBox="0 0 430 270"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <defs>
+                  <linearGradient
+                    id="towerGrad"
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="0%"
+                  >
+                    <stop
+                      offset="0%"
+                      stop-color="#1e3a8a"
+                      stop-opacity="0.55"
+                    />
+                    <stop
+                      offset="50%"
+                      stop-color="#0284c7"
+                      stop-opacity="0.28"
+                    />
+                    <stop
+                      offset="100%"
+                      stop-color="#1e3a8a"
+                      stop-opacity="0.6"
+                    />
+                  </linearGradient>
+                  <linearGradient
+                    id="waterGrad"
+                    x1="0%"
+                    y1="0%"
+                    x2="0%"
+                    y2="100%"
+                  >
+                    <stop
+                      offset="0%"
+                      stop-color="#06b6d4"
+                      stop-opacity="0.65"
+                    />
+                    <stop
+                      offset="100%"
+                      stop-color="#0284c7"
+                      stop-opacity="0.85"
+                    />
+                  </linearGradient>
+                  <linearGradient
+                    id="cleanAirGrad"
+                    x1="0%"
+                    y1="100%"
+                    x2="0%"
+                    y2="0%"
+                  >
+                    <stop offset="0%" stop-color="#34d399" stop-opacity="0.8" />
+                    <stop offset="100%" stop-color="#34d399" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+
+                <!-- Base Ground Line -->
+                <line
+                  x1="15"
+                  y1="246"
+                  x2="415"
+                  y2="246"
+                  stroke="#475569"
+                  stroke-width="2"
+                />
+
+                <!-- 1. STAGE & LADDER (Hệ sắt Stage, Sàn thao tác & Cầu thang) -->
+                <g stroke="#64748b" stroke-width="1.2" opacity="0.8">
+                  <!-- Left Ladder -->
+                  <line x1="142" y1="58" x2="142" y2="246" />
+                  <line x1="150" y1="58" x2="150" y2="246" />
+                  <line x1="142" y1="75" x2="150" y2="75" />
+                  <line x1="142" y1="92" x2="150" y2="92" />
+                  <line x1="142" y1="109" x2="150" y2="109" />
+                  <line x1="142" y1="126" x2="150" y2="126" />
+                  <line x1="142" y1="143" x2="150" y2="143" />
+                  <line x1="142" y1="160" x2="150" y2="160" />
+                  <line x1="142" y1="177" x2="150" y2="177" />
+                  <line x1="142" y1="194" x2="150" y2="194" />
+                  <line x1="142" y1="211" x2="150" y2="211" />
+                  <line x1="142" y1="228" x2="150" y2="228" />
+                  <!-- Upper Maintenance Platform (Sàn thao tác) -->
+                  <rect x="138" y="64" width="144" height="4" fill="#475569" />
+                  <line
+                    x1="138"
+                    y1="50"
+                    x2="282"
+                    y2="50"
+                    stroke-dasharray="2 2"
+                  />
+                  <line x1="138" y1="50" x2="138" y2="64" />
+                  <line x1="282" y1="50" x2="282" y2="64" />
+                </g>
+
+                <!-- 2. MAIN SCRUBBER TOWER (洗浄塔 Tháp xử lý FRP) -->
+                <!-- Top Exhaust Stack (Ống khói φ350 x 850H) -->
+                <rect
+                  x="194"
+                  y="22"
+                  width="32"
+                  height="30"
+                  fill="url(#towerGrad)"
+                  stroke="#38bdf8"
+                  stroke-width="1.6"
+                />
+                <line
+                  x1="189"
+                  y1="22"
+                  x2="231"
+                  y2="22"
+                  stroke="#38bdf8"
+                  stroke-width="2"
+                />
+                <!-- Clean Air Rising Arrows -->
+                <path
+                  d="M203 20 L203 4 M210 18 L210 2 M217 20 L217 4"
+                  stroke="#34d399"
+                  stroke-width="2"
+                  class="flow-gas-clean"
+                />
+                <polygon points="210,1 206,7 214,7" fill="#34d399" />
+
+                <!-- Conical Top Transition -->
+                <polygon
+                  points="194,52 226,52 254,68 166,68"
+                  fill="url(#towerGrad)"
+                  stroke="#38bdf8"
+                  stroke-width="1.6"
+                />
+
+                <!-- Cylindrical Tower Body (φ800 x 4950H FRP) -->
+                <rect
+                  x="166"
+                  y="68"
+                  width="88"
+                  height="178"
+                  rx="3"
+                  fill="url(#towerGrad)"
+                  stroke="#38bdf8"
+                  stroke-width="1.8"
+                />
+
+                <!-- Demister Layer (Tầng tách ẩm) -->
+                <rect
+                  x="170"
+                  y="76"
+                  width="80"
+                  height="10"
+                  fill="rgba(52, 211, 153, 0.22)"
+                  stroke="#34d399"
+                  stroke-width="1"
+                  stroke-dasharray="3 2"
+                />
+
+                <!-- Spray Header & Nozzles (Giàn béc phun dịch) -->
+                <line
+                  x1="174"
+                  y1="98"
+                  x2="258"
+                  y2="98"
+                  stroke="#22d3ee"
+                  stroke-width="2.2"
+                />
+                <path
+                  d="M186 98 L178 114 M186 98 L194 114 M210 98 L202 114 M210 98 L218 114 M234 98 L226 114 M234 98 L242 114"
+                  stroke="#67e8f9"
+                  stroke-width="1.3"
+                  class="spray-drop"
+                />
+
+                <!-- Packing Bed Section (Lớp vật liệu đệm hấp thụ khí) -->
+                <rect
+                  x="170"
+                  y="114"
+                  width="80"
+                  height="58"
+                  fill="rgba(14, 165, 233, 0.16)"
+                  stroke="#38bdf8"
+                  stroke-width="1.2"
+                />
+                <!-- Cross-hatch pattern inside Packing Bed -->
+                <g stroke="rgba(125, 211, 252, 0.3)" stroke-width="1">
+                  <line x1="170" y1="126" x2="250" y2="126" />
+                  <line x1="170" y1="140" x2="250" y2="140" />
+                  <line x1="170" y1="154" x2="250" y2="154" />
+                  <circle cx="184" cy="133" r="3.5" fill="none" />
+                  <circle cx="202" cy="133" r="3.5" fill="none" />
+                  <circle cx="220" cy="133" r="3.5" fill="none" />
+                  <circle cx="236" cy="133" r="3.5" fill="none" />
+                  <circle cx="192" cy="147" r="3.5" fill="none" />
+                  <circle cx="210" cy="147" r="3.5" fill="none" />
+                  <circle cx="228" cy="147" r="3.5" fill="none" />
+                </g>
+                <!-- Upward Gas Flow inside Tower -->
+                <path
+                  d="M195 182 L195 82 M225 182 L225 82"
+                  stroke="#a7f3d0"
+                  stroke-width="1.6"
+                  class="flow-gas-clean"
+                />
+
+                <!-- Bottom Circulation Liquid Sump (Bồn tuần hoàn đáy tháp) -->
+                <rect
+                  x="168"
+                  y="202"
+                  width="84"
+                  height="43"
+                  fill="url(#waterGrad)"
+                />
+                <path
+                  d="M168 202 Q189 198 210 202 T252 202"
+                  fill="none"
+                  stroke="#67e8f9"
+                  stroke-width="1.8"
+                />
+
+                <!-- Differential Pressure Gauge (差圧計 Đồng hồ chênh áp) -->
+                <path
+                  d="M166 120 L156 120 L156 164 L166 164"
+                  fill="none"
+                  stroke="#fbbf24"
+                  stroke-width="1.2"
+                />
+                <circle
+                  cx="156"
+                  cy="142"
+                  r="7"
+                  fill="#0f172a"
+                  stroke="#fbbf24"
+                  stroke-width="1.5"
+                />
+                <line
+                  x1="156"
+                  y1="142"
+                  x2="160"
+                  y2="138"
+                  stroke="#fbbf24"
+                  stroke-width="1.2"
+                />
+
+                <!-- Level Gauge (レベル計 Đo mức bồn tuần hoàn SUS) -->
+                <path
+                  d="M166 208 L158 208 L158 238 L166 238"
+                  fill="none"
+                  stroke="#34d399"
+                  stroke-width="1.4"
+                />
+                <line
+                  x1="158"
+                  y1="216"
+                  x2="158"
+                  y2="236"
+                  stroke="#22d3ee"
+                  stroke-width="3"
+                />
+
+                <!-- 3. EXHAUST FAN & INLET DUCT (排気ファン Quạt hút FRP bên trái) -->
+                <!-- Inlet Gas Pipe from Fan to Tower -->
+                <path
+                  d="M114 202 L166 186 L166 196 L114 212 Z"
+                  fill="rgba(30, 58, 138, 0.6)"
+                  stroke="#38bdf8"
+                  stroke-width="1.4"
+                />
+                <path
+                  d="M42 214 L82 214 L162 190"
+                  fill="none"
+                  stroke="#fb923c"
+                  stroke-width="2"
+                  class="flow-gas-dirty"
+                />
+
+                <!-- Fan Base & Housing -->
+                <rect
+                  x="74"
+                  y="232"
+                  width="44"
+                  height="14"
+                  fill="#334155"
+                  stroke="#64748b"
+                  stroke-width="1.2"
+                />
+                <circle
+                  cx="96"
+                  cy="214"
+                  r="20"
+                  fill="#1e293b"
+                  stroke="#38bdf8"
+                  stroke-width="1.8"
+                />
+                <!-- Spinning Fan Blades -->
+                <g class="fan-impeller" stroke="#38bdf8" stroke-width="1.6">
+                  <circle cx="96" cy="214" r="4" fill="#22d3ee" />
+                  <line x1="96" y1="197" x2="96" y2="231" />
+                  <line x1="79" y1="214" x2="113" y2="214" />
+                  <line x1="84" y1="202" x2="108" y2="226" />
+                  <line x1="108" y1="202" x2="84" y2="226" />
+                </g>
+
+                <!-- 4. CIRCULATION PUMP & PIPING (循環ポンプ Bơm tuần hoàn & Đường ống) -->
+                <!-- Suction line from tank bottom to Pump -->
+                <path
+                  d="M254 234 L290 234"
+                  stroke="#06b6d4"
+                  stroke-width="3.5"
+                />
+                <!-- Vertical Pump 40VO3 -->
+                <rect
+                  x="284"
+                  y="220"
+                  width="18"
+                  height="26"
+                  rx="2"
+                  fill="#0284c7"
+                  stroke="#67e8f9"
+                  stroke-width="1.4"
+                />
+                <rect
+                  x="287"
+                  y="206"
+                  width="12"
+                  height="14"
+                  rx="2"
+                  fill="#10b981"
+                  stroke="#a7f3d0"
+                  stroke-width="1.2"
+                />
+                <!-- Recirculation Pipe going up to Spray Header -->
+                <path
+                  d="M293 220 L293 98 L254 98"
+                  fill="none"
+                  stroke="#0e7490"
+                  stroke-width="4"
+                />
+                <path
+                  d="M293 220 L293 98 L254 98"
+                  fill="none"
+                  stroke="#67e8f9"
+                  stroke-width="1.8"
+                  class="flow-liquid"
+                />
+
+                <!-- 5. CHEMICAL TANK 200L, DOSING PUMP & CONTROL PANEL (Bên phải) -->
+                <!-- Chemical Tank (200L) -->
+                <rect
+                  x="330"
+                  y="198"
+                  width="38"
+                  height="48"
+                  rx="3"
+                  fill="rgba(16, 185, 129, 0.25)"
+                  stroke="#34d399"
+                  stroke-width="1.5"
+                />
+                <rect
+                  x="332"
+                  y="216"
+                  width="34"
+                  height="28"
+                  fill="rgba(16, 185, 129, 0.45)"
+                />
+                <!-- Chemical Dosing Line to Tower Sump -->
+                <path
+                  d="M349 198 L349 184 L254 212"
+                  fill="none"
+                  stroke="#34d399"
+                  stroke-width="1.3"
+                  stroke-dasharray="3 2"
+                />
+
+                <!-- Control Panel (制御盤 Tủ điều khiển INV) -->
+                <rect
+                  x="378"
+                  y="142"
+                  width="36"
+                  height="58"
+                  rx="3"
+                  fill="#1e293b"
+                  stroke="#94a3b8"
+                  stroke-width="1.5"
+                />
+                <rect
+                  x="383"
+                  y="149"
+                  width="26"
+                  height="12"
+                  fill="#0f172a"
+                  stroke="#38bdf8"
+                  stroke-width="1"
+                />
+                <circle cx="388" cy="170" r="2.5" fill="#22c55e" />
+                <circle cx="396" cy="170" r="2.5" fill="#eab308" />
+                <circle cx="404" cy="170" r="2.5" fill="#ef4444" />
+
+                <!-- CALLOUT LABELS (Chú thích kỹ thuật song ngữ) -->
+                <g
+                  font-family="Segoe UI, sans-serif"
+                  font-size="9.5"
+                  font-weight="700"
+                  fill="#e2e8f0"
+                >
+                  <!-- Stack label -->
+                  <text x="236" y="34" fill="#6ee7b7">
+                    ↑ Khí sạch (Clean Gas)
+                  </text>
+                  <!-- Tower label -->
+                  <text x="175" y="110" fill="#ffffff" font-size="10">
+                    洗浄塔 Tháp FRP
+                  </text>
+                  <!-- Diff pressure label -->
+                  <text x="68" y="145" fill="#fde68a">差圧計 Chênh áp</text>
+                  <line
+                    x1="140"
+                    y1="142"
+                    x2="148"
+                    y2="142"
+                    stroke="#fde68a"
+                    stroke-width="1"
+                  />
+                  <!-- Exhaust fan label -->
+                  <text x="18" y="186" fill="#fdba74">排気ファン Quạt hút</text>
+                  <text x="18" y="206" fill="#cbd5e1" font-size="8.5">
+                    Khí vào (CMH/Pa) →
+                  </text>
+                  <!-- Pump label -->
+                  <text x="272" y="261" fill="#67e8f9">循環ポンプ Bơm VO3</text>
+                  <!-- Chemical Tank label -->
+                  <text x="322" y="176" fill="#6ee7b7" font-size="8.8">
+                    Chemical 200L
+                  </text>
+                  <text x="322" y="188" fill="#6ee7b7" font-size="8.8">
+                    + Đo pH (pH計)
+                  </text>
+                  <!-- Panel label -->
+                  <text x="366" y="135" fill="#bae6fd">制御盤 Tủ INV</text>
+                </g>
+              </svg>
+
+              <div class="blueprint-legend">
+                <span
+                  ><i class="legend-dot" style="background: #fb923c"></i>Khí
+                  thải đầu vào</span
+                >
+                <span
+                  ><i class="legend-dot" style="background: #22d3ee"></i>Tuần
+                  hoàn dịch hấp thụ</span
+                >
+                <span
+                  ><i class="legend-dot" style="background: #34d399"></i>Khí
+                  sạch đạt chuẩn</span
+                >
+              </div>
+            </div>
           </div>
 
-          <h2 class="login-hero-title">
-            Hệ Thống Quản Lý Cấu Hình &amp; Báo Giá Kỹ Thuật
-          </h2>
-          <p class="login-hero-desc">
-            Mô hình chuẩn hóa hệ thống tháp xử lý khí thải công nghiệp, quạt hút, bơm tuần hoàn.
+          <div class="login-hero-footer">
+            <span>KYOWA KAKO VIET NAM CO., LTD</span>
+            <span>Scrubber Engineering Portal</span>
+          </div>
+        </div>
+
+        <!-- Right: Clean Production Login Form -->
+        <div class="login-form-panel">
+          <div class="login-brand">
+            <img src="/assets/kkvn_logo.jpg" alt="KKVN Logo" />
+            <div>
+              <h2>KYOWA KAKO VIỆT NAM</h2>
+              <p>Phòng Kinh Doanh &amp; Kỹ Thuật Dự Án</p>
+            </div>
+          </div>
+
+          <h3 class="login-form-heading">Đăng nhập hệ thống</h3>
+          <p class="login-form-sub">
+            Vui lòng sử dụng tài khoản nội bộ đã được cấp quyền truy cập.
           </p>
 
-          <!-- Animated Technical Blueprint of Kyowa Kako Scrubber System -->
-          <div class="tower-blueprint-box">
-            <div class="blueprint-top-meta">
-              <span>CAD SCHEMATIC // WET SCRUBBER SYSTEM</span>
-              <div class="blueprint-series-tags">
-                <span>FSD</span>
-                <span>FSW</span>
-                <span>EMR-HR</span>
+          <div
+            id="loginErrorBox"
+            class="alert-box alert-warn hidden"
+            style="
+              color: var(--red);
+              border-color: #fca5a5;
+              background: #fff5f5;
+            "
+          ></div>
+
+          <form onsubmit="App.submitLogin(event)">
+            <div class="login-input-group">
+              <label for="loginUsername">Tên đăng nhập</label>
+              <div class="login-input-wrap">
+                <input
+                  type="text"
+                  id="loginUsername"
+                  placeholder="Nhập tên đăng nhập..."
+                  required
+                  autocomplete="username"
+                />
               </div>
             </div>
 
-            <svg class="scrubber-svg" viewBox="0 0 430 270" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="towerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#1e3a8a" stop-opacity="0.55" />
-                  <stop offset="50%" stop-color="#0284c7" stop-opacity="0.28" />
-                  <stop offset="100%" stop-color="#1e3a8a" stop-opacity="0.6" />
-                </linearGradient>
-                <linearGradient id="waterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.65" />
-                  <stop offset="100%" stop-color="#0284c7" stop-opacity="0.85" />
-                </linearGradient>
-                <linearGradient id="cleanAirGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-                  <stop offset="0%" stop-color="#34d399" stop-opacity="0.8" />
-                  <stop offset="100%" stop-color="#34d399" stop-opacity="0" />
-                </linearGradient>
-              </defs>
-
-              <!-- Base Ground Line -->
-              <line x1="15" y1="246" x2="415" y2="246" stroke="#475569" stroke-width="2" />
-
-              <!-- 1. STAGE & LADDER (Hệ sắt Stage, Sàn thao tác & Cầu thang) -->
-              <g stroke="#64748b" stroke-width="1.2" opacity="0.8">
-                <!-- Left Ladder -->
-                <line x1="142" y1="58" x2="142" y2="246" />
-                <line x1="150" y1="58" x2="150" y2="246" />
-                <line x1="142" y1="75" x2="150" y2="75" />
-                <line x1="142" y1="92" x2="150" y2="92" />
-                <line x1="142" y1="109" x2="150" y2="109" />
-                <line x1="142" y1="126" x2="150" y2="126" />
-                <line x1="142" y1="143" x2="150" y2="143" />
-                <line x1="142" y1="160" x2="150" y2="160" />
-                <line x1="142" y1="177" x2="150" y2="177" />
-                <line x1="142" y1="194" x2="150" y2="194" />
-                <line x1="142" y1="211" x2="150" y2="211" />
-                <line x1="142" y1="228" x2="150" y2="228" />
-                <!-- Upper Maintenance Platform (Sàn thao tác) -->
-                <rect x="138" y="64" width="144" height="4" fill="#475569" />
-                <line x1="138" y1="50" x2="282" y2="50" stroke-dasharray="2 2" />
-                <line x1="138" y1="50" x2="138" y2="64" />
-                <line x1="282" y1="50" x2="282" y2="64" />
-              </g>
-
-              <!-- 2. MAIN SCRUBBER TOWER (洗浄塔 Tháp xử lý FRP) -->
-              <!-- Top Exhaust Stack (Ống khói φ350 x 850H) -->
-              <rect x="194" y="22" width="32" height="30" fill="url(#towerGrad)" stroke="#38bdf8" stroke-width="1.6" />
-              <line x1="189" y1="22" x2="231" y2="22" stroke="#38bdf8" stroke-width="2" />
-              <!-- Clean Air Rising Arrows -->
-              <path d="M203 20 L203 4 M210 18 L210 2 M217 20 L217 4" stroke="#34d399" stroke-width="2"
-                class="flow-gas-clean" />
-              <polygon points="210,1 206,7 214,7" fill="#34d399" />
-
-              <!-- Conical Top Transition -->
-              <polygon points="194,52 226,52 254,68 166,68" fill="url(#towerGrad)" stroke="#38bdf8"
-                stroke-width="1.6" />
-
-              <!-- Cylindrical Tower Body (φ800 x 4950H FRP) -->
-              <rect x="166" y="68" width="88" height="178" rx="3" fill="url(#towerGrad)" stroke="#38bdf8"
-                stroke-width="1.8" />
-
-              <!-- Demister Layer (Tầng tách ẩm) -->
-              <rect x="170" y="76" width="80" height="10" fill="rgba(52, 211, 153, 0.22)" stroke="#34d399"
-                stroke-width="1" stroke-dasharray="3 2" />
-
-              <!-- Spray Header & Nozzles (Giàn béc phun dịch) -->
-              <line x1="174" y1="98" x2="258" y2="98" stroke="#22d3ee" stroke-width="2.2" />
-              <path
-                d="M186 98 L178 114 M186 98 L194 114 M210 98 L202 114 M210 98 L218 114 M234 98 L226 114 M234 98 L242 114"
-                stroke="#67e8f9" stroke-width="1.3" class="spray-drop" />
-
-              <!-- Packing Bed Section (Lớp vật liệu đệm hấp thụ khí) -->
-              <rect x="170" y="114" width="80" height="58" fill="rgba(14, 165, 233, 0.16)" stroke="#38bdf8"
-                stroke-width="1.2" />
-              <!-- Cross-hatch pattern inside Packing Bed -->
-              <g stroke="rgba(125, 211, 252, 0.3)" stroke-width="1">
-                <line x1="170" y1="126" x2="250" y2="126" />
-                <line x1="170" y1="140" x2="250" y2="140" />
-                <line x1="170" y1="154" x2="250" y2="154" />
-                <circle cx="184" cy="133" r="3.5" fill="none" />
-                <circle cx="202" cy="133" r="3.5" fill="none" />
-                <circle cx="220" cy="133" r="3.5" fill="none" />
-                <circle cx="236" cy="133" r="3.5" fill="none" />
-                <circle cx="192" cy="147" r="3.5" fill="none" />
-                <circle cx="210" cy="147" r="3.5" fill="none" />
-                <circle cx="228" cy="147" r="3.5" fill="none" />
-              </g>
-              <!-- Upward Gas Flow inside Tower -->
-              <path d="M195 182 L195 82 M225 182 L225 82" stroke="#a7f3d0" stroke-width="1.6" class="flow-gas-clean" />
-
-              <!-- Bottom Circulation Liquid Sump (Bồn tuần hoàn đáy tháp) -->
-              <rect x="168" y="202" width="84" height="43" fill="url(#waterGrad)" />
-              <path d="M168 202 Q189 198 210 202 T252 202" fill="none" stroke="#67e8f9" stroke-width="1.8" />
-
-              <!-- Differential Pressure Gauge (差圧計 Đồng hồ chênh áp) -->
-              <path d="M166 120 L156 120 L156 164 L166 164" fill="none" stroke="#fbbf24" stroke-width="1.2" />
-              <circle cx="156" cy="142" r="7" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5" />
-              <line x1="156" y1="142" x2="160" y2="138" stroke="#fbbf24" stroke-width="1.2" />
-
-              <!-- Level Gauge (レベル計 Đo mức bồn tuần hoàn SUS) -->
-              <path d="M166 208 L158 208 L158 238 L166 238" fill="none" stroke="#34d399" stroke-width="1.4" />
-              <line x1="158" y1="216" x2="158" y2="236" stroke="#22d3ee" stroke-width="3" />
-
-              <!-- 3. EXHAUST FAN & INLET DUCT (排気ファン Quạt hút FRP bên trái) -->
-              <!-- Inlet Gas Pipe from Fan to Tower -->
-              <path d="M114 202 L166 186 L166 196 L114 212 Z" fill="rgba(30, 58, 138, 0.6)" stroke="#38bdf8"
-                stroke-width="1.4" />
-              <path d="M42 214 L82 214 L162 190" fill="none" stroke="#fb923c" stroke-width="2" class="flow-gas-dirty" />
-
-              <!-- Fan Base & Housing -->
-              <rect x="74" y="232" width="44" height="14" fill="#334155" stroke="#64748b" stroke-width="1.2" />
-              <circle cx="96" cy="214" r="20" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />
-              <!-- Spinning Fan Blades -->
-              <g class="fan-impeller" stroke="#38bdf8" stroke-width="1.6">
-                <circle cx="96" cy="214" r="4" fill="#22d3ee" />
-                <line x1="96" y1="197" x2="96" y2="231" />
-                <line x1="79" y1="214" x2="113" y2="214" />
-                <line x1="84" y1="202" x2="108" y2="226" />
-                <line x1="108" y1="202" x2="84" y2="226" />
-              </g>
-
-              <!-- 4. CIRCULATION PUMP & PIPING (循環ポンプ Bơm tuần hoàn & Đường ống) -->
-              <!-- Suction line from tank bottom to Pump -->
-              <path d="M254 234 L290 234" stroke="#06b6d4" stroke-width="3.5" />
-              <!-- Vertical Pump 40VO3 -->
-              <rect x="284" y="220" width="18" height="26" rx="2" fill="#0284c7" stroke="#67e8f9" stroke-width="1.4" />
-              <rect x="287" y="206" width="12" height="14" rx="2" fill="#10b981" stroke="#a7f3d0" stroke-width="1.2" />
-              <!-- Recirculation Pipe going up to Spray Header -->
-              <path d="M293 220 L293 98 L254 98" fill="none" stroke="#0e7490" stroke-width="4" />
-              <path d="M293 220 L293 98 L254 98" fill="none" stroke="#67e8f9" stroke-width="1.8" class="flow-liquid" />
-
-              <!-- 5. CHEMICAL TANK 200L, DOSING PUMP & CONTROL PANEL (Bên phải) -->
-              <!-- Chemical Tank (200L) -->
-              <rect x="330" y="198" width="38" height="48" rx="3" fill="rgba(16, 185, 129, 0.25)" stroke="#34d399"
-                stroke-width="1.5" />
-              <rect x="332" y="216" width="34" height="28" fill="rgba(16, 185, 129, 0.45)" />
-              <!-- Chemical Dosing Line to Tower Sump -->
-              <path d="M349 198 L349 184 L254 212" fill="none" stroke="#34d399" stroke-width="1.3"
-                stroke-dasharray="3 2" />
-
-              <!-- Control Panel (制御盤 Tủ điều khiển INV) -->
-              <rect x="378" y="142" width="36" height="58" rx="3" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" />
-              <rect x="383" y="149" width="26" height="12" fill="#0f172a" stroke="#38bdf8" stroke-width="1" />
-              <circle cx="388" cy="170" r="2.5" fill="#22c55e" />
-              <circle cx="396" cy="170" r="2.5" fill="#eab308" />
-              <circle cx="404" cy="170" r="2.5" fill="#ef4444" />
-
-              <!-- CALLOUT LABELS (Chú thích kỹ thuật song ngữ) -->
-              <g font-family="Segoe UI, sans-serif" font-size="9.5" font-weight="700" fill="#e2e8f0">
-                <!-- Stack label -->
-                <text x="236" y="34" fill="#6ee7b7">↑ Khí sạch (Clean Gas)</text>
-                <!-- Tower label -->
-                <text x="175" y="110" fill="#ffffff" font-size="10">洗浄塔 Tháp FRP</text>
-                <!-- Diff pressure label -->
-                <text x="68" y="145" fill="#fde68a">差圧計 Chênh áp</text>
-                <line x1="140" y1="142" x2="148" y2="142" stroke="#fde68a" stroke-width="1" />
-                <!-- Exhaust fan label -->
-                <text x="18" y="186" fill="#fdba74">排気ファン Quạt hút</text>
-                <text x="18" y="206" fill="#cbd5e1" font-size="8.5">Khí vào (CMH/Pa) →</text>
-                <!-- Pump label -->
-                <text x="272" y="261" fill="#67e8f9">循環ポンプ Bơm VO3</text>
-                <!-- Chemical Tank label -->
-                <text x="322" y="176" fill="#6ee7b7" font-size="8.8">Chemical 200L</text>
-                <text x="322" y="188" fill="#6ee7b7" font-size="8.8">+ Đo pH (pH計)</text>
-                <!-- Panel label -->
-                <text x="366" y="135" fill="#bae6fd">制御盤 Tủ INV</text>
-              </g>
-            </svg>
-
-            <div class="blueprint-legend">
-              <span><i class="legend-dot" style="background:#fb923c"></i>Khí thải đầu vào</span>
-              <span><i class="legend-dot" style="background:#22d3ee"></i>Tuần hoàn dịch hấp thụ</span>
-              <span><i class="legend-dot" style="background:#34d399"></i>Khí sạch đạt chuẩn</span>
+            <div class="login-input-group">
+              <label for="loginPassword">Mật khẩu</label>
+              <div class="login-input-wrap">
+                <input
+                  type="password"
+                  id="loginPassword"
+                  placeholder="Nhập mật khẩu..."
+                  required
+                  autocomplete="current-password"
+                />
+                <button
+                  type="button"
+                  class="login-pass-toggle"
+                  id="loginPassToggleBtn"
+                  onclick="App.toggleLoginPassVisibility()"
+                >
+                  Hiện
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <div class="login-hero-footer">
-          <span>KYOWA KAKO VIET NAM CO., LTD</span>
-          <span>Scrubber Engineering Portal</span>
+            <button type="submit" class="login-submit-btn" id="loginSubmitBtn">
+              <span>Đăng Nhập Hệ Thống</span>
+              <span>→</span>
+            </button>
+          </form>
+
+          <div class="login-security-note">
+            Nếu quên mật khẩu, vui lòng liên hệ Quản trị viên.
+          </div>
         </div>
       </div>
+    </div>
 
-      <!-- Right: Clean Production Login Form -->
-      <div class="login-form-panel">
-        <div class="login-brand">
-          <img src="/assets/kkvn_logo.jpg" alt="KKVN Logo">
-          <div>
-            <h2>KYOWA KAKO VIỆT NAM</h2>
-            <p>Phòng Kinh Doanh &amp; Kỹ Thuật Dự Án</p>
+    <!-- =========================================================================
+       UNIFIED STICKY TOP HEADER & NAVIGATION BAR
+       ========================================================================= -->
+    <div class="top-shell">
+      <header class="app-header">
+        <div class="brand-box">
+          <img src="/assets/kkvn_logo.jpg" alt="KKVN Logo" class="brand-logo" />
+          <div class="brand-title">
+            <h1>KYOWA KAKO VIỆT NAM</h1>
+            <span class="brand-divider">|</span>
+            <span class="brand-subtitle"
+              >Hệ Thống Tra Cứu Cấu Hình &amp; Lập Báo Giá (FSD · FSW · EMR
+              HR)</span
+            >
           </div>
         </div>
 
-        <h3 class="login-form-heading">Đăng nhập hệ thống</h3>
-        <p class="login-form-sub">
-          Vui lòng sử dụng tài khoản nội bộ đã được cấp quyền truy cập.
-        </p>
+        <div class="header-controls">
+          <!-- Operational Guide Quick Link -->
+          <a
+            href="/huong-dan"
+            target="_blank"
+            rel="noopener"
+            class="header-guide-btn"
+            title="Mở Tài liệu Hướng dẫn Vận hành"
+            aria-label="Hướng dẫn vận hành"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+          </a>
 
-        <div id="loginErrorBox" class="alert-box alert-warn hidden"
-          style="color: var(--red); border-color: #fca5a5; background: #fff5f5;"></div>
+          <!-- Notification Bell Dropdown -->
+          <div class="notif-menu-wrap" id="notifMenuWrap">
+            <button
+              type="button"
+              class="notif-bell-btn"
+              id="notifBellBtn"
+              onclick="App.toggleNotifDropdown(event)"
+              title="Thông báo hệ thống"
+              aria-label="Thông báo"
+            >
+              <svg
+                class="notif-bell-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span class="notif-badge hidden" id="notifBadge">0</span>
+            </button>
 
-        <form onsubmit="App.submitLogin(event)">
-          <div class="login-input-group">
-            <label for="loginUsername">Tên đăng nhập</label>
-            <div class="login-input-wrap">
-
-              <input type="text" id="loginUsername" placeholder="Nhập tên đăng nhập..." required
-                autocomplete="username">
+            <div id="notifDropdownMenu" class="notif-dropdown-menu hidden">
+              <div class="notif-dropdown-header">
+                <strong id="notifHeaderTitle">Thông báo</strong>
+                <div class="notif-header-actions">
+                  <button
+                    type="button"
+                    class="notif-link-btn"
+                    onclick="App.markAllNotificationsRead()"
+                  >
+                    Đọc tất cả
+                  </button>
+                  <button
+                    type="button"
+                    class="notif-link-btn danger"
+                    onclick="App.clearReadNotifications()"
+                  >
+                    Xóa đã đọc
+                  </button>
+                </div>
+              </div>
+              <div id="notifListContainer" class="notif-list">
+                <div class="notif-empty">Hiện chưa có thông báo nào.</div>
+              </div>
             </div>
           </div>
 
-          <div class="login-input-group">
-            <label for="loginPassword">Mật khẩu</label>
-            <div class="login-input-wrap">
+          <!-- User Account Dropdown -->
+          <div class="user-menu-wrap" id="userMenuWrap">
+            <button
+              type="button"
+              class="user-profile-trigger"
+              onclick="App.toggleUserDropdown(event)"
+            >
+              <div class="user-avatar" id="headerAvatar">K</div>
+              <div class="user-trigger-text">
+                <span class="user-trigger-name" id="headerUserName"
+                  >Tài khoản</span
+                >
+                <span id="roleBadge" class="role-badge admin">QUẢN LÝ</span>
+              </div>
+              <span class="user-caret">▾</span>
+            </button>
 
-              <input type="password" id="loginPassword" placeholder="Nhập mật khẩu..." required
-                autocomplete="current-password">
-              <button type="button" class="login-pass-toggle" id="loginPassToggleBtn"
-                onclick="App.toggleLoginPassVisibility()">
-                Hiện
+            <div id="userDropdownMenu" class="user-dropdown-menu hidden">
+              <div class="dropdown-user-header">
+                <div
+                  style="
+                    font-weight: 700;
+                    color: var(--navy-dark);
+                    font-size: 13.5px;
+                  "
+                  id="dropdownFullName"
+                >
+                  —
+                </div>
+                <div
+                  style="font-size: 12px; color: var(--muted); margin-top: 2px"
+                  id="dropdownUserTitle"
+                >
+                  —
+                </div>
+                <div
+                  style="
+                    font-size: 11.5px;
+                    color: var(--green-dark);
+                    font-weight: 600;
+                    margin-top: 4px;
+                  "
+                  id="dropdownPermHint"
+                >
+                  —
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="dropdown-item"
+                onclick="
+                  App.closeUserDropdown();
+                  App.showTab('users');
+                "
+              >
+                <span
+                  style="display: inline-flex; align-items: center; gap: 8px"
+                >
+                  <svg
+                    class="ui-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="8.5" cy="7" r="4"></circle>
+                    <polyline points="17 11 19 13 23 9"></polyline>
+                  </svg>
+                  <span>Quản lý Tài khoản &amp; Phân quyền</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="dropdown-item"
+                onclick="
+                  App.closeUserDropdown();
+                  App.openChangePasswordModal();
+                "
+              >
+                <span
+                  style="display: inline-flex; align-items: center; gap: 8px"
+                >
+                  <svg
+                    class="ui-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect
+                      x="3"
+                      y="11"
+                      width="18"
+                      height="11"
+                      rx="2"
+                      ry="2"
+                    ></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                  <span>Đổi mật khẩu cá nhân</span>
+                </span>
+              </button>
+
+              <a
+                class="dropdown-item"
+                href="/huong-dan"
+                target="_blank"
+                rel="noopener"
+                onclick="App.closeUserDropdown()"
+                style="text-decoration: none; color: inherit"
+              >
+                <span
+                  style="display: inline-flex; align-items: center; gap: 8px"
+                >
+                  <svg
+                    class="ui-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+                  </svg>
+                  <span>Tài liệu Hướng dẫn vận hành</span>
+                </span>
+              </a>
+
+              <div class="dropdown-divider"></div>
+              <button
+                type="button"
+                class="dropdown-item danger"
+                onclick="
+                  App.closeUserDropdown();
+                  App.logout();
+                "
+              >
+                <span
+                  style="display: inline-flex; align-items: center; gap: 8px"
+                >
+                  <svg
+                    class="ui-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                    <polyline points="16 17 21 12 16 7"></polyline>
+                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                  </svg>
+                  <span>Đăng xuất khỏi hệ thống</span>
+                </span>
               </button>
             </div>
           </div>
-
-          <button type="submit" class="login-submit-btn" id="loginSubmitBtn">
-            <span>Đăng Nhập Hệ Thống</span>
-            <span>→</span>
-          </button>
-        </form>
-
-        <div class="login-security-note">
-
-          Nếu quên mật khẩu hoặc cần cấp quyền, vui lòng liên hệ Quản trị viên.
         </div>
-      </div>
+      </header>
+
+      <!-- NAVIGATION TABS -->
+      <nav class="nav-bar">
+        <!-- 1. Báo Giá Cơ Bản: Icon tài liệu đơn giản -->
+        <button
+          class="nav-tab active"
+          id="tabBtn-flow1"
+          onclick="App.showTab('flow1')"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+            ></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span class="tab-label-full">Báo Giá Cơ Bản</span>
+          <span class="tab-label-short">BG Cơ Bản</span>
+        </button>
+
+        <!-- 2. Báo Giá Chi Tiết: Icon bảng tính / chi tiết hạng mục -->
+        <button
+          class="nav-tab"
+          id="tabBtn-flow2"
+          onclick="App.showTab('flow2')"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+            ></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="10" y2="13"></line>
+            <line x1="14" y1="13" x2="16" y2="13"></line>
+            <line x1="8" y1="17" x2="10" y2="17"></line>
+            <line x1="14" y1="17" x2="16" y2="17"></line>
+          </svg>
+          <span class="tab-label-full">Báo Giá Chi Tiết</span>
+          <span class="tab-label-short">BG Chi Tiết</span>
+          <span class="nav-badge" id="activeQuoteBadge">Đang mở</span>
+        </button>
+
+        <!-- 3. Bản In / Xuất PDF: Icon máy in chuẩn doanh nghiệp -->
+        <button
+          class="nav-tab"
+          id="tabBtn-print"
+          onclick="App.showTab('print')"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path
+              d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"
+            ></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          <span class="tab-label-full">Bản In / Xuất PDF</span>
+          <span class="tab-label-short">Bản In PDF</span>
+        </button>
+
+        <!-- 4. Hồ Sơ & Phê Duyệt: Icon hồ sơ có dấu kiểm duyệt -->
+        <button
+          class="nav-tab"
+          id="tabBtn-quotes"
+          onclick="App.showTab('quotes')"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M9 11l3 3L22 4"></path>
+            <path
+              d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
+            ></path>
+          </svg>
+          <span class="tab-label-full">Hồ Sơ &amp; Phê Duyệt</span>
+          <span class="tab-label-short">Hồ Sơ BG</span>
+          <span class="nav-badge" id="quotesCountBadge">0</span>
+        </button>
+
+        <!-- 5. Sản Phẩm & Dịch Vụ: Icon khối danh mục (Catalog / Packages) -->
+        <button
+          class="nav-tab"
+          id="tabBtn-catalog"
+          onclick="App.showTab('catalog')"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+            ></path>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+          </svg>
+          <span class="tab-label-full">Sản Phẩm &amp; Dịch Vụ</span>
+          <span class="tab-label-short">SP &amp; Dịch Vụ</span>
+          <span class="nav-badge" id="modelsCountBadge">64</span>
+        </button>
+
+        <!-- 6. Tài Khoản & Phân Quyền: Icon quản trị người dùng & bảo mật -->
+        <button
+          class="nav-tab"
+          id="tabBtn-users"
+          onclick="App.showTab('users')"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="8.5" cy="7" r="4"></circle>
+            <polyline points="17 11 19 13 23 9"></polyline>
+          </svg>
+          <span class="tab-label-full">Tài Khoản &amp; Phân Quyền</span>
+          <span class="tab-label-short">Tài Khoản</span>
+          <span class="nav-badge" id="usersCountBadge">4</span>
+        </button>
+      </nav>
     </div>
-  </div>
 
-  <!-- =========================================================================
-       UNIFIED STICKY TOP HEADER & NAVIGATION BAR
-       ========================================================================= -->
-  <div class="top-shell">
-    <header class="app-header">
-      <div class="brand-box">
-        <img src="/assets/kkvn_logo.jpg" alt="KKVN Logo" class="brand-logo">
-        <div class="brand-title">
-          <h1>KYOWA KAKO VIỆT NAM</h1>
-          <span class="brand-divider">|</span>
-          <span class="brand-subtitle">Hệ Thống Tra Cứu Cấu Hình &amp; Lập Báo Giá (FSD · FSW · EMR HR)</span>
-        </div>
-      </div>
+    <!-- MAIN CONTENT -->
+    <main class="main-wrap">
+      <!-- TAB 1: FLOW 1 - BASIC QUOTATION -->
+      <section id="view-flow1"></section>
 
-      <div class="header-controls">
+      <!-- TAB 2: FLOW 2 - DETAILED QUOTATION -->
+      <section id="view-flow2" class="hidden"></section>
 
-        <!-- Notification Bell Dropdown -->
-        <div class="notif-menu-wrap" id="notifMenuWrap">
-          <button type="button" class="notif-bell-btn" id="notifBellBtn" onclick="App.toggleNotifDropdown(event)"
-            title="Thông báo hệ thống" aria-label="Thông báo">
-            <svg class="notif-bell-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+      <!-- TAB 3: PRINT / PDF PREVIEW -->
+      <section id="view-print" class="hidden"></section>
+
+      <!-- TAB 4: SAVED QUOTATIONS & APPROVAL -->
+      <section id="view-quotes" class="hidden"></section>
+
+      <!-- TAB 5: CATALOG MANAGEMENT & EXCEL SYNC -->
+      <section id="view-catalog" class="hidden"></section>
+
+      <!-- TAB 6: USER ACCOUNTS & GRANULAR PERMISSIONS MANAGEMENT -->
+      <section id="view-users" class="hidden"></section>
+    </main>
+
+    <!-- MODAL: CHANGE OWN PASSWORD -->
+    <div id="changePassModal" class="modal-backdrop hidden">
+      <div class="modal-box" style="max-width: 440px">
+        <div class="card-header">
+          <h3 class="card-title">
+            <svg
+              class="ui-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
-            <span class="notif-badge hidden" id="notifBadge">0</span>
+            <span>Đổi Mật Khẩu Tài Khoản</span>
+          </h3>
+          <button
+            class="btn btn-sm"
+            onclick="App.closeChangePasswordModal()"
+            aria-label="Đóng"
+          >
+            <svg
+              class="ui-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
           </button>
-
-          <div id="notifDropdownMenu" class="notif-dropdown-menu hidden">
-            <div class="notif-dropdown-header">
-              <strong id="notifHeaderTitle">Thông báo</strong>
-              <div class="notif-header-actions">
-                <button type="button" class="notif-link-btn" onclick="App.markAllNotificationsRead()">Đọc tất
-                  cả</button>
-                <button type="button" class="notif-link-btn danger" onclick="App.clearReadNotifications()">Xóa đã
-                  đọc</button>
-              </div>
-            </div>
-            <div id="notifListContainer" class="notif-list">
-              <div class="notif-empty">Hiện chưa có thông báo nào.</div>
-            </div>
-          </div>
         </div>
-
-        <!-- User Account Dropdown -->
-        <div class="user-menu-wrap" id="userMenuWrap">
-          <button type="button" class="user-profile-trigger" onclick="App.toggleUserDropdown(event)">
-            <div class="user-avatar" id="headerAvatar">K</div>
-            <div class="user-trigger-text">
-              <span class="user-trigger-name" id="headerUserName">Tài khoản</span>
-              <span id="roleBadge" class="role-badge admin">QUẢN LÝ</span>
-            </div>
-            <span class="user-caret">▾</span>
-          </button>
-
-          <div id="userDropdownMenu" class="user-dropdown-menu hidden">
-            <div class="dropdown-user-header">
-              <div style="font-weight:700; color:var(--navy-dark); font-size:13.5px;" id="dropdownFullName">—</div>
-              <div style="font-size:12px; color:var(--muted); margin-top:2px;" id="dropdownUserTitle">—</div>
-              <div style="font-size:11.5px; color:var(--green-dark); font-weight:600; margin-top:4px;"
-                id="dropdownPermHint">
-                —
-              </div>
-            </div>
-
-            <button type="button" class="dropdown-item" onclick="App.closeUserDropdown(); App.showTab('users')">
-              <span style="display:inline-flex;align-items:center;gap:8px;">
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="8.5" cy="7" r="4"></circle>
-                  <polyline points="17 11 19 13 23 9"></polyline>
-                </svg>
-                <span>Quản lý Tài khoản &amp; Phân quyền</span>
-              </span>
+        <form onsubmit="App.submitChangePassword(event)">
+          <label class="field" style="margin-bottom: 12px">
+            Mật khẩu hiện tại
+            <input
+              type="password"
+              id="cpCurrent"
+              required
+              placeholder="Nhập mật khẩu hiện tại..."
+            />
+          </label>
+          <label class="field" style="margin-bottom: 12px">
+            Mật khẩu mới (tối thiểu 4 ký tự)
+            <input
+              type="password"
+              id="cpNew"
+              required
+              placeholder="Nhập mật khẩu mới..."
+            />
+          </label>
+          <label class="field" style="margin-bottom: 16px">
+            Xác nhận mật khẩu mới
+            <input
+              type="password"
+              id="cpConfirm"
+              required
+              placeholder="Nhập lại mật khẩu mới..."
+            />
+          </label>
+          <div class="row" style="justify-content: flex-end">
+            <button
+              type="button"
+              class="btn"
+              onclick="App.closeChangePasswordModal()"
+            >
+              Hủy
             </button>
-            <button type="button" class="dropdown-item"
-              onclick="App.closeUserDropdown(); App.openChangePasswordModal()">
-              <span style="display:inline-flex;align-items:center;gap:8px;">
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
-                <span>Đổi mật khẩu cá nhân</span>
-              </span>
-            </button>
-
-            <div class="dropdown-divider"></div>
-            <button type="button" class="dropdown-item danger" onclick="App.closeUserDropdown(); App.logout()">
-              <span style="display:inline-flex;align-items:center;gap:8px;">
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                  <polyline points="16 17 21 12 16 7"></polyline>
-                  <line x1="21" y1="12" x2="9" y2="12"></line>
-                </svg>
-                <span>Đăng xuất khỏi hệ thống</span>
-              </span>
+            <button type="submit" class="btn btn-primary">
+              Lưu mật khẩu mới
             </button>
           </div>
-        </div>
-      </div>
-    </header>
-
-    <!-- NAVIGATION TABS -->
-    <nav class="nav-bar">
-      <!-- 1. Báo Giá Cơ Bản: Icon tài liệu đơn giản -->
-      <button class="nav-tab active" id="tabBtn-flow1" onclick="App.showTab('flow1')">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-          <polyline points="14 2 14 8 20 8"></polyline>
-          <line x1="16" y1="13" x2="8" y2="13"></line>
-          <line x1="16" y1="17" x2="8" y2="17"></line>
-        </svg>
-        <span class="tab-label-full">Báo Giá Cơ Bản</span>
-        <span class="tab-label-short">BG Cơ Bản</span>
-      </button>
-
-      <!-- 2. Báo Giá Chi Tiết: Icon bảng tính / chi tiết hạng mục -->
-      <button class="nav-tab" id="tabBtn-flow2" onclick="App.showTab('flow2')">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-          <polyline points="14 2 14 8 20 8"></polyline>
-          <line x1="8" y1="13" x2="10" y2="13"></line>
-          <line x1="14" y1="13" x2="16" y2="13"></line>
-          <line x1="8" y1="17" x2="10" y2="17"></line>
-          <line x1="14" y1="17" x2="16" y2="17"></line>
-        </svg>
-        <span class="tab-label-full">Báo Giá Chi Tiết</span>
-        <span class="tab-label-short">BG Chi Tiết</span>
-        <span class="nav-badge" id="activeQuoteBadge">Đang mở</span>
-      </button>
-
-      <!-- 3. Bản In / Xuất PDF: Icon máy in chuẩn doanh nghiệp -->
-      <button class="nav-tab" id="tabBtn-print" onclick="App.showTab('print')">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 6 2 18 2 18 9"></polyline>
-          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-          <rect x="6" y="14" width="12" height="8"></rect>
-        </svg>
-        <span class="tab-label-full">Bản In / Xuất PDF</span>
-        <span class="tab-label-short">Bản In PDF</span>
-      </button>
-
-      <!-- 4. Hồ Sơ & Phê Duyệt: Icon hồ sơ có dấu kiểm duyệt -->
-      <button class="nav-tab" id="tabBtn-quotes" onclick="App.showTab('quotes')">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 11l3 3L22 4"></path>
-          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-        </svg>
-        <span class="tab-label-full">Hồ Sơ &amp; Phê Duyệt</span>
-        <span class="tab-label-short">Hồ Sơ BG</span>
-        <span class="nav-badge" id="quotesCountBadge">0</span>
-      </button>
-
-      <!-- 5. Sản Phẩm & Dịch Vụ: Icon khối danh mục (Catalog / Packages) -->
-      <button class="nav-tab" id="tabBtn-catalog" onclick="App.showTab('catalog')">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path
-            d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
-          </path>
-          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-          <line x1="12" y1="22.08" x2="12" y2="12"></line>
-        </svg>
-        <span class="tab-label-full">Sản Phẩm &amp; Dịch Vụ</span>
-        <span class="tab-label-short">SP &amp; Dịch Vụ</span>
-        <span class="nav-badge" id="modelsCountBadge">64</span>
-      </button>
-
-      <!-- 6. Tài Khoản & Phân Quyền: Icon quản trị người dùng & bảo mật -->
-      <button class="nav-tab" id="tabBtn-users" onclick="App.showTab('users')">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-          <circle cx="8.5" cy="7" r="4"></circle>
-          <polyline points="17 11 19 13 23 9"></polyline>
-        </svg>
-        <span class="tab-label-full">Tài Khoản &amp; Phân Quyền</span>
-        <span class="tab-label-short">Tài Khoản</span>
-        <span class="nav-badge" id="usersCountBadge">4</span>
-      </button>
-    </nav>
-  </div>
-
-  <!-- MAIN CONTENT -->
-  <main class="main-wrap">
-    <!-- TAB 1: FLOW 1 - BASIC QUOTATION -->
-    <section id="view-flow1"></section>
-
-    <!-- TAB 2: FLOW 2 - DETAILED QUOTATION -->
-    <section id="view-flow2" class="hidden"></section>
-
-    <!-- TAB 3: PRINT / PDF PREVIEW -->
-    <section id="view-print" class="hidden"></section>
-
-    <!-- TAB 4: SAVED QUOTATIONS & APPROVAL -->
-    <section id="view-quotes" class="hidden"></section>
-
-    <!-- TAB 5: CATALOG MANAGEMENT & EXCEL SYNC -->
-    <section id="view-catalog" class="hidden"></section>
-
-    <!-- TAB 6: USER ACCOUNTS & GRANULAR PERMISSIONS MANAGEMENT -->
-    <section id="view-users" class="hidden"></section>
-  </main>
-
-  <!-- MODAL: CHANGE OWN PASSWORD -->
-  <div id="changePassModal" class="modal-backdrop hidden">
-    <div class="modal-box" style="max-width: 440px;">
-      <div class="card-header">
-        <h3 class="card-title">
-          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-          <span>Đổi Mật Khẩu Tài Khoản</span>
-        </h3>
-        <button class="btn btn-sm" onclick="App.closeChangePasswordModal()" aria-label="Đóng">
-          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      <form onsubmit="App.submitChangePassword(event)">
-        <label class="field" style="margin-bottom: 12px;">
-          Mật khẩu hiện tại
-          <input type="password" id="cpCurrent" required placeholder="Nhập mật khẩu hiện tại...">
-        </label>
-        <label class="field" style="margin-bottom: 12px;">
-          Mật khẩu mới (tối thiểu 4 ký tự)
-          <input type="password" id="cpNew" required placeholder="Nhập mật khẩu mới...">
-        </label>
-        <label class="field" style="margin-bottom: 16px;">
-          Xác nhận mật khẩu mới
-          <input type="password" id="cpConfirm" required placeholder="Nhập lại mật khẩu mới...">
-        </label>
-        <div class="row" style="justify-content: flex-end;">
-          <button type="button" class="btn" onclick="App.closeChangePasswordModal()">Hủy</button>
-          <button type="submit" class="btn btn-primary">Lưu mật khẩu mới</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: CREATE / EDIT USER & GRANULAR PERMISSIONS -->
-  <div id="userPermModal" class="modal-backdrop hidden">
-    <div class="modal-box" id="userPermModalBody"></div>
-  </div>
-
-  <!-- MODAL: CONFIRMATION DIALOG FOR APPROVE / DELETE / CRITICAL ACTIONS -->
-  <div id="confirmActionModal" class="modal-backdrop hidden">
-    <div class="modal-box" id="confirmModalBox" style="max-width: 520px;">
-      <div class="card-header">
-        <h3 class="card-title" id="confirmModalTitle">Xác Nhận Thao Tác</h3>
-        <button class="btn btn-sm" onclick="App.closeConfirmModal()" aria-label="Đóng">
-          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      <div id="confirmModalMessage"
-        style="font-size: 14px; color: var(--text); line-height: 1.55; margin-bottom: 18px;"></div>
-      <div class="row" style="justify-content: flex-end; gap: 10px;">
-        <button type="button" class="btn" id="confirmModalCancelBtn" onclick="App.closeConfirmModal()">Hủy bỏ</button>
-        <button type="button" class="btn btn-primary" id="confirmModalOkBtn" onclick="App.executeConfirmedAction()">Xác
-          nhận</button>
+        </form>
       </div>
     </div>
-  </div>
 
-  <div class="toast-container" id="toastContainer"></div>
+    <!-- MODAL: CREATE / EDIT USER & GRANULAR PERMISSIONS -->
+    <div id="userPermModal" class="modal-backdrop hidden">
+      <div class="modal-box" id="userPermModalBody"></div>
+    </div>
 
-  <script src="/assets/html2pdf.bundle.min.js"></script>
-  <script src="/app.js"></script>
-</body>
+    <!-- MODAL: CONFIRMATION DIALOG FOR APPROVE / DELETE / CRITICAL ACTIONS -->
+    <div id="confirmActionModal" class="modal-backdrop hidden">
+      <div class="modal-box" id="confirmModalBox" style="max-width: 520px">
+        <div class="card-header">
+          <h3 class="card-title" id="confirmModalTitle">Xác Nhận Thao Tác</h3>
+          <button
+            class="btn btn-sm"
+            onclick="App.closeConfirmModal()"
+            aria-label="Đóng"
+          >
+            <svg
+              class="ui-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div
+          id="confirmModalMessage"
+          style="
+            font-size: 14px;
+            color: var(--text);
+            line-height: 1.55;
+            margin-bottom: 18px;
+          "
+        ></div>
+        <div class="row" style="justify-content: flex-end; gap: 10px">
+          <button
+            type="button"
+            class="btn"
+            id="confirmModalCancelBtn"
+            onclick="App.closeConfirmModal()"
+          >
+            Hủy bỏ
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            id="confirmModalOkBtn"
+            onclick="App.executeConfirmedAction()"
+          >
+            Xác nhận
+          </button>
+        </div>
+      </div>
+    </div>
 
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script src="/assets/html2pdf.bundle.min.js"></script>
+    <script src="/app.js"></script>
+  </body>
 </html>

@@ -1,0 +1,2693 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+    <title>
+      Hướng Dẫn Vận Hành — Hệ Thống Lập Báo Giá Kyowa Kako Việt Nam (KKVN)
+    </title>
+    <style>
+      :root {
+        --navy: #1f3864;
+        --navy-dark: #142544;
+        --navy-soft: #eef3fa;
+        --green: #2e7d32;
+        --green-dark: #1b5e20;
+        --green-soft: #edf7ed;
+        --indigo: #4338ca;
+        --indigo-soft: #eef2ff;
+        --sky: #0369a1;
+        --sky-soft: #e0f2fe;
+        --amber: #b45309;
+        --amber-soft: #fffbeb;
+        --red: #b91c1c;
+        --red-soft: #fef2f2;
+        --text: #1e293b;
+        --muted: #64748b;
+        --border: #dbe4f0;
+        --bg: #f4f7fb;
+        --card: #ffffff;
+        --radius: 11px;
+        --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 82px;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          "Segoe UI",
+          -apple-system,
+          BlinkMacSystemFont,
+          Roboto,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+        color: var(--text);
+        background: var(--bg);
+        line-height: 1.62;
+        font-size: 14.5px;
+      }
+
+      /* TOP BAR */
+      .doc-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        background: linear-gradient(
+          90deg,
+          var(--navy-dark) 0%,
+          var(--navy) 100%
+        );
+        color: #fff;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.18);
+      }
+
+      .doc-topbar-inner {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 10px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+
+      .doc-brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        text-decoration: none;
+        color: #fff;
+      }
+
+      .doc-brand img {
+        height: 34px;
+        width: auto;
+        background: #fff;
+        padding: 3px 6px;
+        border-radius: 6px;
+        object-fit: contain;
+      }
+
+      .doc-brand-title {
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.2px;
+        line-height: 1.2;
+      }
+
+      .doc-brand-sub {
+        font-size: 11.5px;
+        color: #cbd5e1;
+        font-weight: 500;
+      }
+
+      .doc-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .doc-search-wrap {
+        position: relative;
+        min-width: 240px;
+      }
+
+      .doc-search-input {
+        width: 100%;
+        padding: 7px 32px 7px 12px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+        font-size: 13px;
+        outline: none;
+        transition:
+          background 0.18s,
+          border-color 0.18s;
+      }
+
+      .doc-search-input::placeholder {
+        color: #cbd5e1;
+      }
+
+      .doc-search-input:focus {
+        background: rgba(255, 255, 255, 0.2);
+        border-color: #7dd3fc;
+      }
+
+      .doc-search-clear {
+        position: absolute;
+        right: 7px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: #e2e8f0;
+        cursor: pointer;
+        font-size: 14px;
+        display: none;
+        padding: 2px 4px;
+      }
+
+      .doc-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 13px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          transform 0.1s;
+        white-space: nowrap;
+      }
+
+      .doc-btn:hover {
+        background: rgba(255, 255, 255, 0.22);
+      }
+
+      .doc-btn-green {
+        background: var(--green);
+        border-color: #43a047;
+      }
+
+      .doc-btn-green:hover {
+        background: var(--green-dark);
+      }
+
+      /* MAIN SHELL */
+      .doc-shell {
+        max-width: 1320px;
+        margin: 22px auto 48px;
+        padding: 0 20px;
+        display: grid;
+        grid-template-columns: 270px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+
+      /* LEFT STICKY TOC */
+      .doc-sidebar {
+        position: sticky;
+        top: 76px;
+        max-height: calc(100vh - 96px);
+        overflow-y: auto;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px 14px;
+        box-shadow: var(--shadow);
+      }
+
+      .toc-heading {
+        font-size: 11.5px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.7px;
+        color: var(--muted);
+        margin: 0 0 10px 8px;
+      }
+
+      .toc-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .toc-link {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        padding: 7px 10px;
+        border-radius: 7px;
+        color: #334155;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+        border-left: 3px solid transparent;
+        transition:
+          background 0.14s,
+          color 0.14s,
+          border-color 0.14s;
+      }
+
+      .toc-link:hover {
+        background: var(--navy-soft);
+        color: var(--navy);
+      }
+
+      .toc-link.active {
+        background: var(--navy-soft);
+        color: var(--navy);
+        border-left-color: var(--green);
+        font-weight: 700;
+      }
+
+      .toc-num {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--green);
+        min-width: 18px;
+      }
+
+      .toc-divider {
+        height: 1px;
+        background: var(--border);
+        margin: 12px 0;
+      }
+
+      .role-jump-box {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .role-jump-pill {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 10px;
+        border-radius: 7px;
+        font-size: 12.2px;
+        font-weight: 700;
+        text-decoration: none;
+        border: 1px solid var(--border);
+        transition:
+          transform 0.12s,
+          box-shadow 0.12s;
+      }
+
+      .role-jump-pill:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+      }
+
+      .role-jump-pill.sale {
+        background: #ecfdf5;
+        color: #065f46;
+        border-color: #a7f3d0;
+      }
+
+      .role-jump-pill.director {
+        background: #eef2ff;
+        color: #3730a3;
+        border-color: #c7d2fe;
+      }
+
+      .role-jump-pill.admin {
+        background: #f0f9ff;
+        color: #075985;
+        border-color: #bae6fd;
+      }
+
+      /* MAIN CONTENT */
+      .doc-content {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        min-width: 0;
+      }
+
+      /* HERO */
+      .doc-hero {
+        background: linear-gradient(
+          135deg,
+          #162b4d 0%,
+          #1f3864 62%,
+          #244a43 100%
+        );
+        color: #fff;
+        border-radius: 14px;
+        padding: 26px 28px;
+        box-shadow: 0 8px 24px rgba(20, 37, 68, 0.16);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .doc-hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        margin-bottom: 12px;
+      }
+
+      .doc-hero h1 {
+        margin: 0 0 8px;
+        font-size: 25px;
+        line-height: 1.25;
+        letter-spacing: -0.2px;
+      }
+
+      .doc-hero p {
+        margin: 0 0 18px;
+        color: #dbeafe;
+        font-size: 14.5px;
+        max-width: 780px;
+      }
+
+      .doc-meta-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        padding-top: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.18);
+        font-size: 12.5px;
+        color: #e2e8f0;
+      }
+
+      .doc-meta-strip strong {
+        color: #fff;
+      }
+
+      /* QUICK ROLE CARDS */
+      .quick-cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .quick-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-top: 4px solid var(--navy);
+        border-radius: var(--radius);
+        padding: 16px;
+        box-shadow: var(--shadow);
+        text-decoration: none;
+        color: inherit;
+        transition:
+          transform 0.14s,
+          box-shadow 0.14s;
+      }
+
+      .quick-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.09);
+      }
+
+      .quick-card.sale {
+        border-top-color: var(--green);
+      }
+      .quick-card.director {
+        border-top-color: var(--indigo);
+      }
+      .quick-card.admin {
+        border-top-color: var(--sky);
+      }
+
+      .quick-card-tag {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        padding: 2px 8px;
+        border-radius: 999px;
+        margin-bottom: 8px;
+      }
+
+      .quick-card.sale .quick-card-tag {
+        background: var(--green-soft);
+        color: var(--green-dark);
+      }
+      .quick-card.director .quick-card-tag {
+        background: var(--indigo-soft);
+        color: var(--indigo);
+      }
+      .quick-card.admin .quick-card-tag {
+        background: var(--sky-soft);
+        color: var(--sky);
+      }
+
+      .quick-card h3 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        color: var(--navy-dark);
+      }
+
+      .quick-card p {
+        margin: 0;
+        font-size: 12.8px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      /* SECTION CARDS */
+      .doc-section {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 24px 26px;
+        box-shadow: var(--shadow);
+      }
+
+      .doc-section.search-hidden {
+        display: none;
+      }
+
+      .sec-head {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding-bottom: 12px;
+        margin-bottom: 16px;
+        border-bottom: 2px solid var(--navy-soft);
+      }
+
+      .sec-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: var(--navy);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      .sec-head h2 {
+        margin: 0;
+        font-size: 19px;
+        color: var(--navy-dark);
+        line-height: 1.25;
+      }
+
+      .sec-sub {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      h3.sub-h {
+        margin: 20px 0 9px;
+        font-size: 15.5px;
+        color: var(--navy);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      h3.sub-h::before {
+        content: "";
+        width: 4px;
+        height: 16px;
+        border-radius: 2px;
+        background: var(--green);
+        display: inline-block;
+      }
+
+      p {
+        margin: 0 0 10px;
+      }
+
+      ul,
+      ol {
+        margin: 6px 0 12px;
+        padding-left: 22px;
+      }
+
+      li {
+        margin-bottom: 5px;
+      }
+
+      /* INLINE UI BUTTON CHIPS (looks like real buttons in the app) */
+      .ui-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 8px;
+        border-radius: 5px;
+        font-size: 12.3px;
+        font-weight: 700;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #1e293b;
+        white-space: nowrap;
+        vertical-align: baseline;
+      }
+
+      .ui-btn.green {
+        background: #ecfdf5;
+        border-color: #86efac;
+        color: #166534;
+      }
+      .ui-btn.amber {
+        background: #fffbeb;
+        border-color: #fcd34d;
+        color: #92400e;
+      }
+      .ui-btn.navy {
+        background: #eef3fa;
+        border-color: #93b4e0;
+        color: #1f3864;
+      }
+      .ui-btn.indigo {
+        background: #eef2ff;
+        border-color: #a5b4fc;
+        color: #4338ca;
+      }
+      .ui-btn.sky {
+        background: #e0f2fe;
+        border-color: #7dd3fc;
+        color: #0369a1;
+      }
+      .ui-btn.red {
+        background: #fef2f2;
+        border-color: #fca5a5;
+        color: #b91c1c;
+      }
+
+      /* STATUS PILLS */
+      .pill {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .pill.draft {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+      }
+      .pill.pending {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+      }
+      .pill.rejected {
+        background: #fee2e2;
+        color: #b91c1c;
+        border: 1px solid #fca5a5;
+      }
+      .pill.approved {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+      }
+      .pill.sent {
+        background: #dbeafe;
+        color: #1d4ed8;
+        border: 1px solid #93c5fd;
+      }
+      .pill.cancelled {
+        background: #fef2f2;
+        color: #991b1b;
+        border: 1px solid #f87171;
+      }
+      .pill.superseded {
+        background: #f1f5f9;
+        color: #64748b;
+        border: 1px solid #cbd5e1;
+      }
+      .pill.basic {
+        background: #ecfeff;
+        color: #0e7490;
+        border: 1px solid #67e8f9;
+      }
+      .pill.official {
+        background: #eef2ff;
+        color: #3730a3;
+        border: 1px solid #a5b4fc;
+      }
+      .pill.dir {
+        background: #eef2ff;
+        color: #4338ca;
+        border: 1px solid #a5b4fc;
+      }
+      .pill.pic {
+        background: #e0f2fe;
+        color: #0369a1;
+        border: 1px solid #7dd3fc;
+      }
+
+      /* CALLOUT BOXES */
+      .callout {
+        border-radius: 9px;
+        padding: 13px 16px;
+        margin: 14px 0;
+        border: 1px solid var(--border);
+        border-left-width: 4px;
+        font-size: 13.8px;
+      }
+
+      .callout-title {
+        font-weight: 800;
+        margin-bottom: 5px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .callout.info {
+        background: #f0f9ff;
+        border-color: #bae6fd;
+        border-left-color: #0284c7;
+        color: #0c4a6e;
+      }
+      .callout.warn {
+        background: #fffbeb;
+        border-color: #fde68a;
+        border-left-color: #f59e0b;
+        color: #78350f;
+      }
+      .callout.danger {
+        background: #fef2f2;
+        border-color: #fecaca;
+        border-left-color: #dc2626;
+        color: #7f1d1d;
+      }
+      .callout.success {
+        background: #f0fdf4;
+        border-color: #bbf7d0;
+        border-left-color: #16a34a;
+        color: #14532d;
+      }
+      .callout.indigo {
+        background: #eef2ff;
+        border-color: #c7d2fe;
+        border-left-color: #4f46e5;
+        color: #312e81;
+      }
+
+      /* TABLES */
+      .table-scroll {
+        overflow-x: auto;
+        margin: 12px 0 14px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+      }
+
+      table.doc-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.3px;
+        background: #fff;
+      }
+
+      table.doc-table th {
+        background: #f1f5f9;
+        color: var(--navy-dark);
+        font-weight: 800;
+        text-align: left;
+        padding: 9px 12px;
+        border-bottom: 1.5px solid #cbd5e1;
+        white-space: nowrap;
+      }
+
+      table.doc-table td {
+        padding: 9px 12px;
+        border-bottom: 1px solid #e2e8f0;
+        vertical-align: top;
+      }
+
+      table.doc-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      table.doc-table tbody tr:nth-child(even) td {
+        background: #fafcff;
+      }
+
+      .c {
+        text-align: center !important;
+      }
+      .ok {
+        color: #15803d;
+        font-weight: 800;
+      }
+      .no {
+        color: #94a3b8;
+        font-weight: 700;
+      }
+
+      /* STEP LIST */
+      .step-cards {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin: 12px 0;
+      }
+
+      .step-card {
+        display: grid;
+        grid-template-columns: 34px minmax(0, 1fr);
+        gap: 12px;
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 12px 14px;
+        align-items: start;
+      }
+
+      .step-badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--green);
+        color: #fff;
+        font-weight: 800;
+        font-size: 13.5px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .step-badge.indigo {
+        background: var(--indigo);
+      }
+      .step-badge.sky {
+        background: var(--sky);
+      }
+      .step-badge.navy {
+        background: var(--navy);
+      }
+
+      .step-body strong.step-title {
+        display: block;
+        color: var(--navy-dark);
+        font-size: 14.2px;
+        margin-bottom: 3px;
+      }
+
+      /* GRID 2 */
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin: 12px 0;
+      }
+
+      .mini-box {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 13px 15px;
+      }
+
+      .mini-box h4 {
+        margin: 0 0 6px;
+        font-size: 14px;
+        color: var(--navy);
+      }
+
+      /* SVG DIAGRAM WRAP */
+      .diagram-box {
+        background: #fcfdff;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px;
+        margin: 14px 0;
+        overflow-x: auto;
+      }
+
+      .diagram-caption {
+        font-size: 12px;
+        color: var(--muted);
+        text-align: center;
+        margin-top: 8px;
+        font-style: italic;
+      }
+
+      /* FAQ */
+      .faq-item {
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        margin-bottom: 9px;
+        background: #fff;
+        overflow: hidden;
+      }
+
+      .faq-item summary {
+        cursor: pointer;
+        padding: 11px 15px;
+        font-weight: 700;
+        color: var(--navy-dark);
+        background: #f8fafc;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .faq-item summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item summary::after {
+        content: "▾";
+        color: var(--muted);
+        font-size: 14px;
+        transition: transform 0.15s;
+      }
+
+      .faq-item[open] summary::after {
+        transform: rotate(180deg);
+      }
+
+      .faq-body {
+        padding: 12px 15px;
+        border-top: 1px solid var(--border);
+        font-size: 13.8px;
+        color: #334155;
+      }
+
+      .doc-footer {
+        text-align: center;
+        color: var(--muted);
+        font-size: 12.5px;
+        padding: 12px 0 8px;
+      }
+
+      .search-empty-banner {
+        display: none;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        padding: 16px 20px;
+        border-radius: 10px;
+        text-align: center;
+        font-weight: 600;
+      }
+
+      code.kbd {
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        padding: 1px 6px;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 12.5px;
+        color: #0f172a;
+      }
+
+      /* RESPONSIVE */
+      @media (max-width: 980px) {
+        .doc-shell {
+          grid-template-columns: 1fr;
+        }
+
+        .doc-sidebar {
+          position: static;
+          max-height: none;
+        }
+
+        .quick-cards {
+          grid-template-columns: 1fr;
+        }
+
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      /* PRINT / SAVE AS PDF */
+      @media print {
+        @page {
+          size: A4 portrait;
+          margin: 12mm 11mm;
+        }
+
+        * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+
+        body {
+          background: #fff !important;
+          font-size: 11pt;
+        }
+
+        .doc-topbar,
+        .doc-sidebar,
+        .no-print {
+          display: none !important;
+        }
+
+        .doc-shell {
+          display: block;
+          max-width: none;
+          margin: 0;
+          padding: 0;
+        }
+
+        .doc-section,
+        .doc-hero,
+        .quick-card {
+          box-shadow: none !important;
+          break-inside: avoid-page;
+        }
+
+        .doc-section {
+          margin-bottom: 14px;
+          padding: 14px 16px;
+        }
+
+        .step-card,
+        .callout,
+        .diagram-box,
+        .faq-item {
+          break-inside: avoid;
+        }
+
+        details.faq-item {
+          display: block;
+        }
+
+        details.faq-item > .faq-body {
+          display: block !important;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- TOP STICKY NAVIGATION -->
+    <header class="doc-topbar no-print">
+      <div class="doc-topbar-inner">
+        <a class="doc-brand" href="#top">
+          <img src="/assets/kkvn_logo.jpg" alt="KKVN Logo" />
+          <div>
+            <div class="doc-brand-title">
+              HƯỚNG DẪN VẬN HÀNH HỆ THỐNG LẬP BÁO GIÁ
+            </div>
+            <div class="doc-brand-sub">
+              KYOWA KAKO VIỆT NAM (FSD · FSW · EMR HR)
+            </div>
+          </div>
+        </a>
+
+        <div class="doc-top-actions">
+          <div class="doc-search-wrap">
+            <input
+              type="text"
+              id="docSearchInput"
+              class="doc-search-input"
+              placeholder="Tìm nhanh: Chuyển PIC, watermark, duyệt..."
+            />
+            <button
+              type="button"
+              id="docSearchClear"
+              class="doc-search-clear"
+              title="Xóa tìm kiếm"
+            >
+              ✕
+            </button>
+          </div>
+          <button
+            type="button"
+            class="doc-btn doc-btn-green"
+            onclick="printGuide()"
+          >
+            🖨 In / Lưu PDF
+          </button>
+          <a class="doc-btn" href="/"> ← Quay lại Hệ thống </a>
+        </div>
+      </div>
+    </header>
+
+    <div class="doc-shell" id="top">
+      <!-- LEFT SIDEBAR TOC -->
+      <aside class="doc-sidebar no-print">
+        <div class="toc-heading">Mục Lục Tài Liệu</div>
+        <ul class="toc-list" id="tocList">
+          <li>
+            <a class="toc-link active" href="#sec-1"
+              ><span class="toc-num">01</span>Tổng quan &amp; Đăng nhập</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-2"
+              ><span class="toc-num">02</span>Phân quyền &amp; Quy tắc PIC</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-3"
+              ><span class="toc-num">03</span>Luồng Báo giá &amp; Trạng thái</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-4"
+              ><span class="toc-num">04</span>Sales: Lập &amp; Gửi báo giá</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-5"
+              ><span class="toc-num">05</span>Giám đốc: Duyệt, Xử lý gấp &amp;
+              PIC</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-6"
+              ><span class="toc-num">06</span>Bản in, Mẫu, Watermark &amp;
+              Xuất</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-7"
+              ><span class="toc-num">07</span>Hồ sơ, Rev +1, Hủy &amp; Thùng
+              rác</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-8"
+              ><span class="toc-num">08</span>Danh mục SP &amp; Đồng bộ Excel</a
+            >
+          </li>
+          <li>
+            <a class="toc-link" href="#sec-9"
+              ><span class="toc-num">09</span>Quản trị Tài khoản &amp; Quyền</a
+            >
+          </li>
+        </ul>
+
+        <div class="toc-divider"></div>
+        <div class="toc-heading">Đi Nhanh Theo Vai Trò</div>
+        <div class="role-jump-box">
+          <a class="role-jump-pill sale" href="#sec-4"
+            ><span>👤 Dành cho Sales</span><span>→</span></a
+          >
+          <a class="role-jump-pill director" href="#sec-5"
+            ><span>👔 Dành cho Giám đốc</span><span>→</span></a
+          >
+          <a class="role-jump-pill admin" href="#sec-8"
+            ><span>⚙️ Dành cho Admin / QL</span><span>→</span></a
+          >
+        </div>
+      </aside>
+
+      <!-- MAIN DOCUMENTATION CONTENT -->
+      <main class="doc-content">
+        <!-- HERO -->
+        <section class="doc-hero">
+          <div class="doc-hero-badge">
+            <span>協和化工ベトナム</span>
+            <span>•</span>
+            <span>TÀI LIỆU VẬN HÀNH CHÍNH THỨC</span>
+          </div>
+          <h1>Hệ Thống Tra Cứu Cấu Hình &amp; Lập Báo Giá Kỹ Thuật KKVN</h1>
+          <p>
+            Tài liệu hướng dẫn từng bước quy trình lập báo giá Căn bản &amp;
+            Chính thức, phân quyền thao tác theo người phụ trách (PIC), phê
+            duyệt, xử lý gấp khi Sales vắng, chuyển PIC, in/xuất PDF – Word –
+            Excel và quản trị danh mục bảng giá.
+          </p>
+          <div class="doc-meta-strip">
+            <div>
+              Địa chỉ hệ thống: <strong>https://k2.vntechsys.com</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- QUICK START BY ROLE -->
+        <div class="quick-cards no-print">
+          <a class="quick-card sale" href="#sec-4">
+            <span class="quick-card-tag">Nhân viên Kinh doanh (Sales)</span>
+            <h3>Lập nhanh &amp; Gửi duyệt báo giá</h3>
+            <p>
+              Tra cứu cấu hình tháp FSD/FSW/EMR HR → Chỉnh sửa chi tiết → Chọn
+              Địa điểm giao hàng → Gửi báo giá căn bản hoặc Gửi duyệt chính
+              thức.
+            </p>
+          </a>
+          <a class="quick-card director" href="#sec-5">
+            <span class="quick-card-tag">Giám đốc / Người duyệt</span>
+            <h3>Phê duyệt, Xử lý gấp &amp; Chuyển PIC</h3>
+            <p>
+              Duyệt / Yêu cầu sửa báo giá, tự duyệt báo giá của mình, nhận PIC
+              để sửa gấp kèm lý do, hoặc Chuyển PIC sang Sales khác có lưu lịch
+              sử.
+            </p>
+          </a>
+          <a class="quick-card admin" href="#sec-8">
+            <span class="quick-card-tag">Quản trị viên (Admin)</span>
+            <h3>Danh mục giá &amp; Phân quyền</h3>
+            <p>
+              Cập nhật bảng giá Cost / Base từ file Excel, thêm Model tháp hoặc
+              thiết bị mới, tạo tài khoản nhân viên và phân quyền chi tiết 7
+              nhóm quyền.
+            </p>
+          </a>
+        </div>
+
+        <div id="searchEmptyBanner" class="search-empty-banner">
+          Không tìm thấy mục nào khớp với từ khóa tìm kiếm. Hãy thử từ khóa ngắn
+          hơn (VD: <em>PIC</em>, <em>watermark</em>, <em>duyệt</em>,
+          <em>địa điểm</em>, <em>Excel</em>).
+        </div>
+
+        <!-- ===================================================================
+           PHẦN 1: TỔNG QUAN & ĐĂNG NHẬP
+           =================================================================== -->
+        <section class="doc-section" id="sec-1">
+          <div class="sec-head">
+            <span class="sec-num">01</span>
+            <div>
+              <h2>Tổng Quan Hệ Thống &amp; Đăng Nhập</h2>
+              <div class="sec-sub">
+                Truy cập, bảo mật tài khoản, thông báo thời gian thực và 6 phân
+                hệ làm việc chính
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-h">1.1 Truy cập &amp; Đăng nhập</h3>
+          <ol>
+            <li>
+              Mở trình duyệt và truy cập
+              <code class="kbd">https://k2.vntechsys.com</code>.
+            </li>
+            <li>
+              Nhập <strong>Tên đăng nhập</strong> và
+              <strong>Mật khẩu</strong> do Quản trị viên cấp, sau đó bấm
+              <span class="ui-btn green">Đăng Nhập Hệ Thống →</span>.
+            </li>
+            <li>
+              Sau lần đăng nhập đầu tiên, nên bấm vào
+              <strong>Tên tài khoản</strong> (góc trên bên phải) → chọn
+              <span class="ui-btn">Đổi mật khẩu cá nhân</span> để đặt mật khẩu
+              riêng.
+            </li>
+          </ol>
+
+          <h3 class="sub-h">1.2 Tổng quan 6 Tab</h3>
+          <div class="table-scroll">
+            <table class="doc-table">
+              <thead>
+                <tr>
+                  <th>STT</th>
+                  <th>Tên Tab</th>
+                  <th>Chức năng chính</th>
+                  <th>Ai sử dụng</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="c"><strong>1</strong></td>
+                  <td><strong>Báo Giá Cơ Bản</strong></td>
+                  <td>
+                    Tra cứu nhanh cấu hình tháp (FSD / FSW / EMR HR) theo lưu
+                    lượng, bật/tắt cấu phần, xem báo giá ước tính và tạo nhanh
+                    BG Căn bản hoặc Chính thức.
+                  </td>
+                  <td>Tất cả tài khoản</td>
+                </tr>
+                <tr>
+                  <td class="c"><strong>2</strong></td>
+                  <td><strong>Báo Giá Chi Tiết</strong></td>
+                  <td>
+                    Soạn thảo đầy đủ thông tin khách hàng, thêm nhiều khu vực/hệ
+                    tháp, thiết bị lẻ, phí QL/TK, thương lượng hệ số giá, điều
+                    kiện ①→⑦, Lưu, Gửi duyệt / Duyệt, Chuyển PIC.
+                  </td>
+                  <td>Tất cả tài khoản</td>
+                </tr>
+                <tr>
+                  <td class="c"><strong>3</strong></td>
+                  <td><strong>Bản In / Xuất PDF</strong></td>
+                  <td>
+                    Xem trước bản in chuẩn khổ A4 KKVN, chọn trong
+                    <strong>mẫu in</strong>, chỉnh watermark, xuất
+                    <strong>PDF / Word / Excel</strong> hoặc In giấy trực tiếp.
+                  </td>
+                  <td>Tất cả tài khoản</td>
+                </tr>
+                <tr>
+                  <td class="c"><strong>4</strong></td>
+                  <td><strong>Hồ Sơ &amp; Phê Duyệt</strong></td>
+                  <td>
+                    Quản lý danh sách toàn bộ báo giá, lọc theo 7 trạng thái,
+                    phê duyệt nhanh, Chuyển PIC, xem Lịch sử, tạo bản Rev +1,
+                    Hủy báo giá và Thùng rác.
+                  </td>
+                  <td>Tất cả tài khoản</td>
+                </tr>
+                <tr>
+                  <td class="c"><strong>5</strong></td>
+                  <td><strong>Sản Phẩm &amp; Dịch Vụ</strong></td>
+                  <td>
+                    Tra cứu bảng giá 64+ Model tháp &amp; danh mục thiết bị/dịch
+                    vụ; thêm sản phẩm mới; nhập file Excel bảng giá hàng loạt.
+                  </td>
+                  <td>Admin / Quản lý</td>
+                </tr>
+                <tr>
+                  <td class="c"><strong>6</strong></td>
+                  <td><strong>Tài Khoản &amp; Phân Quyền</strong></td>
+                  <td>
+                    Tạo/khóa tài khoản nhân viên, đặt lại mật khẩu và cấu hình
+                    chi tiết 7 quyền hạn cho từng tài khoản.
+                  </td>
+                  <td>Admin</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 2: PHÂN QUYỀN & QUY TẮC PIC
+           =================================================================== -->
+        <section class="doc-section" id="sec-2">
+          <div class="sec-head">
+            <span class="sec-num">02</span>
+            <div>
+              <h2>Vai Trò, Phân Quyền &amp; Quy Tắc Thao Tác Theo PIC</h2>
+            </div>
+          </div>
+
+          <div class="callout indigo">
+            <div class="callout-title">QUY TẮC — PHÂN QUYỀN THAO TÁC</div>
+            <ol style="margin-bottom: 0">
+              <li>
+                <strong>Chỉ PIC hiện tại</strong> của báo giá mới có quyền
+                <strong>Chỉnh sửa, Lưu, Gửi duyệt, Rút về Đang soạn</strong>
+                (hoặc <strong>Gửi báo giá căn bản</strong> /
+                <strong>Tự phê duyệt</strong> nếu PIC là Giám đốc).
+              </li>
+              <li>
+                <strong
+                  >Người tạo gốc không có quyền thao tác khi không còn là
+                  PIC</strong
+                >
+                — áp dụng bình đẳng cho cả <strong>Sales</strong> lẫn
+                <strong>Giám đốc / Admin</strong>.
+              </li>
+              <li>
+                <strong>Khi Giám đốc sửa trực tiếp</strong> báo giá đang ở trạng
+                thái <span class="pill rejected">Cần chỉnh sửa</span>, hệ thống
+                bắt buộc chuyển <strong>PIC sang Giám đốc</strong> → Sales cũ
+                <strong>tự động bị khóa</strong>
+              </li>
+              <li>
+                <strong>Khi Giám đốc Chuyển PIC sang Sales khác</strong> (<span
+                  class="ui-btn sky"
+                  >⇄ Chuyển PIC</span
+                >), Sales mới được
+                <strong>sửa và Gửi duyệt bình thường</strong>, Sales cũ bị khóa
+                tự động, và lịch sử ghi đầy đủ
+                <strong>Người chuyển · Người nhận · Thời điểm</strong>.
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 3: LUỒNG BÁO GIÁ & TRẠNG THÁI
+           =================================================================== -->
+        <section class="doc-section" id="sec-3">
+          <div class="sec-head">
+            <span class="sec-num">03</span>
+            <div>
+              <h2>Phân Biệt 2 Loại Báo Giá &amp; Vòng Đời Trạng Thái</h2>
+              <div class="sec-sub">
+                So sánh Báo giá Căn bản vs Báo giá Chính thức và sơ đồ quy trình
+                phê duyệt chuẩn
+              </div>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="doc-table">
+              <thead>
+                <tr>
+                  <th style="width: 20%">Tiêu chí</th>
+                  <th style="width: 40%">
+                    <span class="pill basic">Báo giá căn bản</span>
+                  </th>
+                  <th style="width: 40%">
+                    <span class="pill official">Báo giá chính thức</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Mục đích sử dụng</strong></td>
+                  <td>
+                    Báo giá sơ bộ / tham khảo nhanh cho khách hàng (thường hiển
+                    thị 1 giá tổng đơn giản).
+                  </td>
+                  <td>
+                    Báo giá đầy đủ hạng mục, ký duyệt chính thức trước khi phát
+                    hành cho khách hàng.
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>Quy trình phê duyệt</strong></td>
+                  <td>
+                    <strong>Không cần Giám đốc duyệt</strong>. Gửi khách ngay
+                    sau khi hoàn tất &amp; chọn Địa điểm giao hàng.
+                  </td>
+                  <td>
+                    <strong>Bắt buộc Giám đốc phê duyệt</strong> (hoặc Giám đốc
+                    tự duyệt nếu chính Giám đốc là PIC).
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>Con dấu &amp; Chữ ký</strong></td>
+                  <td>
+                    Mộc đỏ nhỏ + Chữ ký <strong>Người lập báo giá</strong>.
+                  </td>
+                  <td>
+                    Mộc đỏ tiêu chuẩn + Chữ ký
+                    <strong>Giám đốc / Người duyệt</strong>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>Watermark bản in</strong></td>
+                  <td><strong>Không</strong> đóng watermark.</td>
+                  <td>
+                    Có <strong>Watermark logo KKVN</strong> lặp đều giữa mọi
+                    trang (có thể tùy chỉnh bật/tắt, độ mờ, kích thước).
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>Thao tác gửi KH</strong></td>
+                  <td>
+                    PIC bấm <span class="ui-btn sky">Gửi báo giá</span> → xuất
+                    PDF + tự động chuyển <span class="pill sent">Đã gửi</span> +
+                    thông báo Giám đốc.
+                  </td>
+                  <td>
+                    Sau khi <span class="pill approved">Đã duyệt</span> → xuất
+                    PDF/Word/Excel gửi khách → bấm
+                    <span class="ui-btn sky">Đánh dấu Đã gửi KH</span> (ghi ngày
+                    gửi &amp; cách gửi: Email / Zalo / Giấy).
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-h">3.1 Sơ đồ vòng đời Báo giá Chính thức</h3>
+          <div class="diagram-box">
+            <svg
+              viewBox="0 0 920 265"
+              width="100%"
+              style="min-width: 680px; display: block; margin: 0 auto"
+              xmlns="http://www.w3.org/2000/svg"
+              font-family="Segoe UI, sans-serif"
+            >
+              <defs>
+                <marker
+                  id="arrDark"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+                </marker>
+                <marker
+                  id="arrGreen"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a" />
+                </marker>
+                <marker
+                  id="arrRed"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+                </marker>
+                <marker
+                  id="arrIndigo"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5" />
+                </marker>
+              </defs>
+
+              <!-- Node 1: Đang soạn -->
+              <rect
+                x="14"
+                y="34"
+                width="142"
+                height="58"
+                rx="10"
+                fill="#f1f5f9"
+                stroke="#94a3b8"
+                stroke-width="1.8"
+              />
+              <text
+                x="85"
+                y="58"
+                text-anchor="middle"
+                font-size="13"
+                font-weight="800"
+                fill="#334155"
+              >
+                Đang soạn
+              </text>
+              <text
+                x="85"
+                y="77"
+                text-anchor="middle"
+                font-size="10.5"
+                fill="#64748b"
+              >
+                PIC chỉnh sửa &amp; lưu
+              </text>
+
+              <!-- Node 2: Chờ duyệt -->
+              <rect
+                x="230"
+                y="34"
+                width="166"
+                height="58"
+                rx="10"
+                fill="#fef3c7"
+                stroke="#f59e0b"
+                stroke-width="1.8"
+              />
+              <text
+                x="313"
+                y="58"
+                text-anchor="middle"
+                font-size="13"
+                font-weight="800"
+                fill="#92400e"
+              >
+                Chờ duyệt
+              </text>
+              <text
+                x="313"
+                y="77"
+                text-anchor="middle"
+                font-size="10.5"
+                fill="#b45309"
+              >
+                Khóa sửa mọi vai trò
+              </text>
+
+              <!-- Node 3: Đã duyệt -->
+              <rect
+                x="488"
+                y="34"
+                width="160"
+                height="58"
+                rx="10"
+                fill="#dcfce7"
+                stroke="#16a34a"
+                stroke-width="1.8"
+              />
+              <text
+                x="568"
+                y="58"
+                text-anchor="middle"
+                font-size="13"
+                font-weight="800"
+                fill="#166534"
+              >
+                Đã duyệt
+              </text>
+              <text
+                x="568"
+                y="77"
+                text-anchor="middle"
+                font-size="10.5"
+                fill="#15803d"
+              >
+                Mở khóa Xuất PDF/Excel
+              </text>
+
+              <!-- Node 4: Đã gửi -->
+              <rect
+                x="734"
+                y="34"
+                width="170"
+                height="58"
+                rx="10"
+                fill="#dbeafe"
+                stroke="#2563eb"
+                stroke-width="1.8"
+              />
+              <text
+                x="819"
+                y="58"
+                text-anchor="middle"
+                font-size="13"
+                font-weight="800"
+                fill="#1d4ed8"
+              >
+                Đã gửi KH
+              </text>
+              <text
+                x="819"
+                y="77"
+                text-anchor="middle"
+                font-size="10.5"
+                fill="#1e40af"
+              >
+                Lưu ngày &amp; cách gửi
+              </text>
+
+              <!-- Node 5: Cần chỉnh sửa -->
+              <rect
+                x="230"
+                y="168"
+                width="166"
+                height="64"
+                rx="10"
+                fill="#fee2e2"
+                stroke="#dc2626"
+                stroke-width="1.8"
+              />
+              <text
+                x="313"
+                y="191"
+                text-anchor="middle"
+                font-size="13"
+                font-weight="800"
+                fill="#b91c1c"
+              >
+                Cần chỉnh sửa
+              </text>
+              <text
+                x="313"
+                y="209"
+                text-anchor="middle"
+                font-size="10.2"
+                fill="#991b1b"
+              >
+                PIC sửa gửi lại HOẶC
+              </text>
+              <text
+                x="313"
+                y="222"
+                text-anchor="middle"
+                font-size="10.2"
+                fill="#4338ca"
+                font-weight="700"
+              >
+                GĐ nhận PIC sửa gấp
+              </text>
+
+              <!-- Node 6: Hủy / Rev +1 -->
+              <rect
+                x="598"
+                y="168"
+                width="290"
+                height="64"
+                rx="10"
+                fill="#f8fafc"
+                stroke="#94a3b8"
+                stroke-dasharray="5 3"
+                stroke-width="1.5"
+              />
+              <text
+                x="743"
+                y="192"
+                text-anchor="middle"
+                font-size="12"
+                font-weight="800"
+                fill="#334155"
+              >
+                Sau khi Đã duyệt / Đã gửi (Khóa sửa)
+              </text>
+              <text
+                x="743"
+                y="210"
+                text-anchor="middle"
+                font-size="10.5"
+                fill="#475569"
+              >
+                • Tạo Bản Mới (Rev +1) → Bản cũ: Đã thay thế
+              </text>
+              <text
+                x="743"
+                y="224"
+                text-anchor="middle"
+                font-size="10.5"
+                fill="#b91c1c"
+              >
+                • Hủy báo giá (kèm lý do) → Nhãn: Đã hủy
+              </text>
+
+              <!-- Arrows -->
+              <!-- Draft -> Pending -->
+              <line
+                x1="156"
+                y1="53"
+                x2="226"
+                y2="53"
+                stroke="#475569"
+                stroke-width="1.8"
+                marker-end="url(#arrDark)"
+              />
+              <text
+                x="191"
+                y="45"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="700"
+                fill="#334155"
+              >
+                Gửi duyệt
+              </text>
+
+              <!-- Pending -> Draft (Withdraw) -->
+              <line
+                x1="226"
+                y1="74"
+                x2="158"
+                y2="74"
+                stroke="#d97706"
+                stroke-width="1.5"
+                stroke-dasharray="4 3"
+                marker-end="url(#arrDark)"
+              />
+              <text
+                x="191"
+                y="88"
+                text-anchor="middle"
+                font-size="9.5"
+                font-weight="700"
+                fill="#b45309"
+              >
+                PIC rút về
+              </text>
+
+              <!-- Pending -> Approved -->
+              <line
+                x1="396"
+                y1="63"
+                x2="484"
+                y2="63"
+                stroke="#16a34a"
+                stroke-width="2"
+                marker-end="url(#arrGreen)"
+              />
+              <text
+                x="440"
+                y="54"
+                text-anchor="middle"
+                font-size="10.5"
+                font-weight="800"
+                fill="#15803d"
+              >
+                Phê duyệt
+              </text>
+
+              <!-- Approved -> Sent -->
+              <line
+                x1="648"
+                y1="63"
+                x2="730"
+                y2="63"
+                stroke="#2563eb"
+                stroke-width="2"
+                marker-end="url(#arrDark)"
+              />
+              <text
+                x="689"
+                y="54"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="700"
+                fill="#1d4ed8"
+              >
+                Đã gửi KH
+              </text>
+
+              <!-- Pending -> Rejected -->
+              <line
+                x1="296"
+                y1="92"
+                x2="296"
+                y2="164"
+                stroke="#dc2626"
+                stroke-width="1.8"
+                marker-end="url(#arrRed)"
+              />
+              <text
+                x="242"
+                y="132"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="700"
+                fill="#b91c1c"
+              >
+                Yêu cầu sửa
+              </text>
+
+              <!-- Rejected -> Pending (Sales PIC re-submit) -->
+              <line
+                x1="330"
+                y1="168"
+                x2="330"
+                y2="96"
+                stroke="#475569"
+                stroke-width="1.6"
+                marker-end="url(#arrDark)"
+              />
+              <text
+                x="380"
+                y="132"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="700"
+                fill="#334155"
+              >
+                PIC gửi lại
+              </text>
+
+              <!-- Rejected -> Approved (Director emergency takeover & approve) -->
+              <path
+                d="M 396 200 L 535 200 L 535 96"
+                fill="none"
+                stroke="#4f46e5"
+                stroke-width="1.9"
+                stroke-dasharray="5 3"
+                marker-end="url(#arrIndigo)"
+              />
+              <text
+                x="466"
+                y="191"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="800"
+                fill="#4338ca"
+              >
+                GĐ nhận PIC &amp; Duyệt gấp
+              </text>
+
+              <!-- Draft -> Approved (Director Self-Approve when Director is PIC) -->
+              <path
+                d="M 85 34 L 85 12 L 568 12 L 568 30"
+                fill="none"
+                stroke="#0284c7"
+                stroke-width="1.5"
+                stroke-dasharray="4 3"
+                marker-end="url(#arrDark)"
+              />
+              <text
+                x="326"
+                y="10"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="700"
+                fill="#0369a1"
+              >
+                Giám đốc tự phê duyệt (chỉ khi chính Giám đốc đang là PIC)
+              </text>
+
+              <!-- Approved/Sent -> Rev/Cancel -->
+              <line
+                x1="628"
+                y1="92"
+                x2="680"
+                y2="164"
+                stroke="#94a3b8"
+                stroke-width="1.4"
+                stroke-dasharray="4 3"
+                marker-end="url(#arrDark)"
+              />
+              <line
+                x1="819"
+                y1="92"
+                x2="775"
+                y2="164"
+                stroke="#94a3b8"
+                stroke-width="1.4"
+                stroke-dasharray="4 3"
+                marker-end="url(#arrDark)"
+              />
+            </svg>
+            <div class="diagram-caption">
+              Hình 1: Quy trình phê duyệt Báo giá Chính thức, cơ chế Rút về, Xử
+              lý gấp của Giám đốc và Chuyển phiên bản Rev +1
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 4: HƯỚNG DẪN CHO SALES
+           =================================================================== -->
+        <section class="doc-section" id="sec-4">
+          <div class="sec-head">
+            <span class="sec-num">04</span>
+            <div>
+              <h2>Hướng Dẫn Dành Cho Sales — Lập &amp; Gửi Báo Giá</h2>
+              <div class="sec-sub">
+                Quy trình đầy đủ từ tra cứu cấu hình (Tab 1) đến hoàn thiện báo
+                giá chi tiết (Tab 2) và gửi duyệt
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-h">
+            4.1 Bước 1: Tra cứu nhanh cấu hình tại Tab 1 (Báo Giá Cơ Bản)
+          </h3>
+          <div class="step-cards">
+            <div class="step-card">
+              <span class="step-badge">1</span>
+              <div class="step-body">
+                <strong class="step-title"
+                  >Chọn Dòng tháp &amp; Model phù hợp</strong
+                >
+                Chọn dòng sản phẩm (<code class="kbd">FSD 0.5</code>,
+                <code class="kbd">FSD 1.0</code>, <code class="kbd">FSW</code>,
+                <code class="kbd">EMR HR</code>...) hoặc gõ
+                <strong>lưu lượng khí (CMH)</strong> vào ô tìm kiếm nhanh để hệ
+                thống tự gợi ý model phù hợp.
+              </div>
+            </div>
+            <div class="step-card">
+              <span class="step-badge">2</span>
+              <div class="step-body">
+                <strong class="step-title"
+                  >Bật/tắt cấu phần &amp; điều chỉnh thông số</strong
+                >
+                Tick chọn các cấu phần đi kèm (Thân tháp, Quạt hút, Bơm tuần
+                hoàn, Tủ điều khiển INV, Stage &amp; Ladder), thiết bị đo mặc
+                định, chọn tỷ lệ <strong>% Phí QL/TK</strong> (mặc định 5%),
+                <strong>% VAT</strong> và ghi chú lắp đặt/vận chuyển.
+              </div>
+            </div>
+            <div class="step-card">
+              <span class="step-badge">3</span>
+              <div class="step-body">
+                <strong class="step-title"
+                  >Chuyển sang Tab 2 theo đúng loại báo giá cần lập</strong
+                >
+                <ul style="margin: 4px 0 0">
+                  <li>
+                    Bấm <span class="ui-btn green">Tạo Báo Giá Căn Bản →</span>:
+                    gửi nhanh khách hàng, không cần duyệt.
+                  </li>
+                  <li>
+                    Bấm
+                    <span class="ui-btn navy"
+                      >Báo Giá Chính Thức (Gộp 1 Set) →</span
+                    >: báo giá trọn bộ 1 hệ tháp có liệt kê thiết bị con đi kèm.
+                  </li>
+                  <li>
+                    Bấm
+                    <span class="ui-btn">Báo Giá Chính Thức (Tách rời) →</span>:
+                    tách từng thiết bị (Tháp, Quạt, Bơm, Tủ...) thành các dòng
+                    đơn giá riêng.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-h">
+            4.2 Bước 2: Hoàn thiện nội dung tại Tab 2 (Báo Giá Chi Tiết)
+          </h3>
+          <p>
+            Giao diện Tab 2 gồm <strong>5 khối thông tin</strong> trình tự từ
+            trên xuống:
+          </p>
+          <ul>
+            <li>
+              <strong
+                >Mục 1 — Thông Tin Hành Chính, Khách Hàng &amp; Dự Án:</strong
+              >
+              Kiểm tra Loại báo giá, Số báo giá (tự sinh theo dạng
+              <code class="kbd">YYMM-STT-01</code>), Ngày báo giá, Tiêu đề biểu
+              mẫu (Tiêu chuẩn / Mẫu Bơm / Mẫu Quạt), thông tin công ty Khách
+              hàng, Địa chỉ nhà máy KKVN (Tây Ninh / Long An), Người duyệt và
+              Người đảm trách (PIC). <br /><span
+                style="font-size: 12.8px; color: var(--muted)"
+                >* Với báo giá đã lưu, ô chọn PIC sẽ khóa để bảo toàn lịch sử;
+                mọi thao tác đổi PIC đều thực hiện qua nút
+                <span class="ui-btn sky">⇄ Chuyển PIC</span> bởi Giám
+                đốc/Admin.</span
+              >
+            </li>
+            <li>
+              <strong
+                >Mục 2 — Phí QL/TK, Nạp Hệ Tháp Theo Khu Vực &amp; Thêm Nhanh
+                Thiết Bị:</strong
+              >
+              <ul>
+                <li>
+                  Hỗ trợ báo giá nhiều khu vực / nhiều tháp (<span
+                    class="ui-btn navy"
+                    >+ Tạo Khu vực / Nhóm mới</span
+                  >) và thêm nhanh Quạt, Bơm, Thiết bị đo, Dịch vụ vận
+                  chuyển/lắp đặt vào đúng khu vực đang chọn.
+                </li>
+                <li>
+                  <strong>Phí Quản lý / Thiết kế / Vận hành:</strong> Chọn tách
+                  riêng sang mục <code class="kbd">Khác</code> hoặc gộp trong
+                  mục <code class="kbd">Sản xuất</code>. Nhập
+                  <code class="kbd">%</code> để hệ thống tự tính thành tiền.
+                </li>
+              </ul>
+            </li>
+            <li>
+              <strong
+                >Mục 3 — Chi Tiết Các Hạng Mục, Hiển Thị Giá &amp; Thương
+                Lượng:</strong
+              >
+              <ul>
+                <li>
+                  Chọn cách hiển thị giá: <em>Chi tiết từng thiết bị</em>,
+                  <em>1 giá từng hệ</em>, hoặc <em>Gộp nhóm linh hoạt</em> (chọn
+                  các dòng cần gộp rồi bấm Gộp nhóm).
+                </li>
+                <li>
+                  Điều chỉnh <strong>Hệ số giá (×)</strong> cho từng dòng hoặc
+                  dùng ô <strong>Hệ số chênh lệch hàng loạt</strong> để
+                  tăng/giảm nhanh toàn bảng; thêm dòng thông số con (<code
+                    class="kbd"
+                    >+ Dòng con</code
+                  >) hoặc di chuyển thứ tự dòng.
+                </li>
+                <li>
+                  <strong>Tự động sắp xếp nhóm chuẩn:</strong> Nhóm
+                  <code class="kbd">Khác</code> (chi phí chung: phí QL/TK, vận
+                  chuyển, lắp đặt) luôn được tự động đưa về
+                  <strong>vị trí cuối cùng</strong> sau toàn bộ các khu vực hệ
+                  tháp, và các nhóm tự đánh chữ cái liên tục
+                  <code class="kbd">A, B, C, D...</code> mà không làm thay đổi
+                  tổng giá trị.
+                </li>
+              </ul>
+            </li>
+            <li>
+              <strong>Mục 4 — Điều Kiện Thương Mại (① → ⑦):</strong> Kiểm tra
+              Thời hạn báo giá, Địa điểm giao hàng, Thời gian giao hàng, Bảo
+              hành, Ghi chú ⑤ (có nút tự đồng bộ theo dịch vụ Vận chuyển/Lắp
+              đặt), Phương pháp thanh toán ⑥, Tài khoản ngân hàng ⑦.
+            </li>
+            <li>
+              <strong>Mục 5 — Tổng Hợp Giá &amp; Ghi Chú Nội Bộ:</strong> Chọn
+              thuế suất VAT (0% / 8% / 10%) và ghi <em>Ghi chú nội bộ</em> (chỉ
+              lưu trong hệ thống, không in ra bản gửi khách hàng).
+            </li>
+          </ul>
+
+          <div class="callout warn">
+            <div class="callout-title">
+              ⚠️ BẮT BUỘC: Chọn ② Địa Điểm Giao Hàng trước khi Lưu, Gửi duyệt
+              hoặc Xuất file
+            </div>
+            Mục <strong>② Địa điểm giao hàng</strong> gồm 3 lựa chọn:
+            <ul style="margin: 5px 0 4px">
+              <li>
+                <strong>Nhà máy Kyowa</strong> (<em
+                  >Nhà máy Kyowa / 協和化工ベトナム工場渡し</em
+                >)
+              </li>
+              <li>
+                <strong>Tại chân công trình</strong> (<em
+                  >Tại chân công trình / 工事現場で引き渡し</em
+                >)
+              </li>
+              <li>
+                <strong>Khác (Nhập tay)</strong>: bắt buộc nhập nội dung cụ thể
+              </li>
+            </ul>
+            Nếu để trống (hoặc chọn <em>Khác</em> nhưng bỏ trống ô nhập), hệ
+            thống sẽ
+            <strong>chặn Lưu, chặn Gửi duyệt và chặn Xuất PDF/Excel</strong> kèm
+            thông báo rõ ràng.
+          </div>
+
+          <h3 class="sub-h">
+            4.3 Bước 3: Lưu, Gửi Duyệt, Rút Về hoặc Gửi Báo Giá Căn Bản
+          </h3>
+          <ul>
+            <li>
+              <strong>Với Báo giá Chính thức:</strong> Bấm
+              <span class="ui-btn green">Lưu</span> (giữ ở
+              <span class="pill draft">Đang soạn</span>) hoặc bấm
+              <span class="ui-btn amber">Gửi Duyệt</span> (chuyển sang
+              <span class="pill pending">Chờ duyệt</span> và gửi thông báo ngay
+              lên Giám đốc).
+            </li>
+            <li>
+              <strong>Rút về Đang soạn:</strong> Khi báo giá đang
+              <span class="pill pending">Chờ duyệt</span> mà phát hiện cần sửa
+              trước khi Giám đốc duyệt, PIC hiện tại bấm
+              <span class="ui-btn amber">↺ Rút về Đang soạn</span> (hệ thống mở
+              khóa chỉnh sửa).
+            </li>
+            <li>
+              <strong
+                >Khi Giám đốc Yêu cầu sửa (<span class="pill rejected"
+                  >Cần chỉnh sửa</span
+                >):</strong
+              >
+              Sales nhận thông báo → mở báo giá → chỉnh sửa theo yêu cầu → bấm
+              <span class="ui-btn amber">Gửi Duyệt</span> lại.
+            </li>
+            <li>
+              <strong>Với Báo giá Căn bản:</strong> PIC bấm
+              <span class="ui-btn sky">Gửi báo giá</span> → hệ thống tự lưu, tải
+              xuống PDF (mộc nhỏ, chữ ký người lập, không watermark), chuyển
+              trạng thái <span class="pill sent">Đã gửi</span> và thông báo Giám
+              đốc.
+            </li>
+          </ul>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 5: HƯỚNG DẪN CHO GIÁM ĐỐC / NGƯỜI DUYỆT
+           =================================================================== -->
+        <section class="doc-section" id="sec-5">
+          <div class="sec-head">
+            <span class="sec-num">05</span>
+            <div>
+              <h2>Hướng Dẫn Dành Cho Giám Đốc / Người Phê Duyệt</h2>
+              <div class="sec-sub">
+                Phê duyệt, Tự duyệt, Xử lý gấp khi Sales vắng, Chuyển PIC và
+                Kiểm tra Lịch sử Trước/Sau
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-h">
+            5.1 Phê duyệt hoặc Yêu cầu chỉnh sửa (Trạng thái Chờ duyệt)
+          </h3>
+          <ul>
+            <li>
+              Khi Sales gửi duyệt, Giám đốc nhận thông báo (trạng thái
+              <span class="pill pending">Chờ duyệt</span> - Tab 4).
+            </li>
+            <li>
+              Trong trạng thái <span class="pill pending">Chờ duyệt</span>,
+              <strong
+                >toàn bộ nội dung bị khóa chỉnh sửa với mọi vai trò</strong
+              >
+              (kể cả Giám đốc/Admin) nhằm đảm bảo Giám đốc duyệt đúng phiên bản
+              Sales đã trình.
+            </li>
+            <li>
+              Giám đốc kiểm tra Giá Cost, Biên lợi nhuận, hạng mục và bấm:
+              <ul>
+                <li>
+                  <span class="ui-btn sky">Phê Duyệt Báo Giá</span> → chuyển
+                  sang <span class="pill approved">Đã duyệt</span>, mở khóa xuất
+                  PDF/Word/Excel và thông báo cho Sales.
+                </li>
+                <li>
+                  <span class="ui-btn red">Yêu Cầu Sửa</span> → chuyển sang
+                  <span class="pill rejected">Cần chỉnh sửa</span> và thông báo
+                  để Sales điều chỉnh gửi lại.
+                </li>
+              </ul>
+            </li>
+          </ul>
+
+          <h3 class="sub-h">5.2 Giám đốc Tự Phê Duyệt</h3>
+          <p>
+            Khi chính Giám đốc lập báo giá (và đang là
+            <strong>PIC hiện tại</strong> ở trạng thái
+            <span class="pill draft">Đang soạn</span> /
+            <span class="pill rejected">Cần chỉnh sửa</span>), hệ thống hiển thị
+            nút <span class="ui-btn sky">Tự Phê Duyệt</span> và ghi nhãn
+            <span class="pill pic">Giám đốc tự duyệt</span> vào lịch sử.
+          </p>
+
+          <h3 class="sub-h">
+            5.3 Chế độ Giám đốc Xử Lý Gấp khi Sales vắng (Trạng thái Cần chỉnh
+            sửa)
+          </h3>
+          <p>
+            Áp dụng khi báo giá chính thức đang ở trạng thái
+            <span class="pill rejected">Cần chỉnh sửa</span>, Sales phụ trách
+            vắng mặt và cần chốt gửi khách gấp:
+          </p>
+          <div class="step-cards">
+            <div class="step-card">
+              <span class="step-badge indigo">1</span>
+              <div class="step-body">
+                <strong class="step-title"
+                  >Nhận quyền PIC &amp; Mở khóa chỉnh sửa</strong
+                >
+                Mở báo giá ở Tab 2 (lúc này biểu mẫu đang ở chế độ khóa). Tại
+                thanh thông báo màu chàm phía trên, bấm
+                <span class="ui-btn indigo">Sửa (chuyển PIC sang tôi)</span>.
+                <br />→ Hệ thống lập tức chuyển
+                <strong>PIC sang Giám đốc</strong>, gắn nhãn
+                <span class="pill dir">Giám đốc chỉnh sửa và duyệt</span>,
+                <strong
+                  >tự động khóa thao tác sửa / lưu / gửi duyệt của Sales
+                  cũ</strong
+                >
+                và gửi thông báo ngay cho Sales cũ.
+              </div>
+            </div>
+            <div class="step-card">
+              <span class="step-badge indigo">2</span>
+              <div class="step-body">
+                <strong class="step-title"
+                  >Thực hiện chỉnh sửa nội dung cần thiết</strong
+                >
+                Form tự động mở khóa để Giám đốc điều chỉnh giá, hạng mục, thông
+                số, điều kiện thương mại...
+              </div>
+            </div>
+            <div class="step-card">
+              <span class="step-badge indigo">3</span>
+              <div class="step-body">
+                <strong class="step-title"
+                  >Lưu kèm lý do bắt buộc &amp; Duyệt</strong
+                >
+                Bấm <span class="ui-btn green">Lưu (Kèm lý do)</span> (nếu muốn
+                lưu tạm) hoặc bấm
+                <span class="ui-btn indigo">Giám đốc chỉnh sửa và duyệt</span>
+                (lưu &amp; duyệt ngay). <br />→ Lịch sử hiển thị đầy đủ
+                <strong>bảng so sánh Trước / Sau</strong> của mọi thay đổi.
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-h">5.4 Chuyển PIC sang Sales khác (⇄ Chuyển PIC)</h3>
+          <p>
+            Khi Giám đốc muốn bàn giao báo giá (ở trạng thái
+            <span class="pill draft">Đang soạn</span> hoặc
+            <span class="pill rejected">Cần chỉnh sửa</span>) cho một Sales khác
+            phụ trách tiếp:
+          </p>
+          <ol>
+            <li>
+              Bấm nút <span class="ui-btn sky">⇄ Chuyển PIC</span> trên thanh
+              công cụ Tab 2 (hoặc nút <span class="ui-btn sky">⇄ PIC</span> -
+              Tab 4).
+            </li>
+            <li>
+              Chọn <strong>Người nhận quyền phụ trách (PIC mới)</strong> từ danh
+              sách tài khoản đang hoạt động và nhập lý do bàn giao (tùy chọn).
+            </li>
+            <li>
+              Bấm <span class="ui-btn green">⇄ Xác nhận Chuyển PIC</span>.
+            </li>
+          </ol>
+          <div class="callout success">
+            <div class="callout-title">
+              ✓ Hệ thống tự động xử lý sau khi Chuyển PIC
+            </div>
+            <ul style="margin: 4px 0 0">
+              <li>
+                <strong>Sales mới</strong> nhận thông báo, tự động được mở khóa
+                quyền <strong>Sửa, Lưu, Gửi duyệt</strong> bình thường (và nhãn
+                <em>Giám đốc chỉnh sửa và duyệt</em> được gỡ sạch nếu trước đó
+                Giám đốc đang xử lý gấp).
+              </li>
+              <li>
+                <strong>Sales cũ và Người tạo gốc</strong> (kể cả Giám đốc nếu
+                tự tạo rồi chuyển cho Sales)
+                <strong>tự động bị khóa thao tác</strong>.
+              </li>
+            </ul>
+          </div>
+
+          <h3 class="sub-h">
+            5.5 Xem Lịch Sử Hồ Sơ &amp; Bảng So Sánh Trước / Sau
+          </h3>
+          <p>
+            Bấm nút <span class="ui-btn">Lịch sử</span> - Tab2/ Tab4 để mở nhật
+            ký cố định trên máy chủ (không ai sửa/xóa được). Mọi lần cập nhật
+            báo giá đều ghi lại
+            <strong>toàn bộ trường dữ liệu và hạng mục đã thay đổi.</strong>
+          </p>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 6: BẢN IN, 22 MẪU, WATERMARK & XUẤT FILE
+           =================================================================== -->
+        <section class="doc-section" id="sec-6">
+          <div class="sec-head">
+            <span class="sec-num">06</span>
+            <div>
+              <h2>Bản In, Watermark &amp; Xuất File (Tab 3)</h2>
+              <div class="sec-sub">
+                Tùy biến giao diện bản in và xuất PDF, Word (.doc), Excel
+                (.xlsx)
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-h">
+            6.1 Điều kiện để mở khóa Xuất PDF / Word / Excel / In
+          </h3>
+          <ul>
+            <li>
+              <strong>Báo giá chính thức:</strong> Phải ở trạng thái
+              <span class="pill approved">Đã duyệt</span> hoặc
+              <span class="pill sent">Đã gửi</span> và đã chọn
+              <strong>② Địa điểm giao hàng</strong>. Nếu chưa duyệt, các nút
+              Xuất/In sẽ khóa kèm thông báo
+              <em>"Cần Giám đốc duyệt trước khi xuất"</em>.
+            </li>
+            <li>
+              <strong>Báo giá căn bản:</strong> Chỉ cần đã chọn
+              <strong>② Địa điểm giao hàng</strong> là có thể xem và xuất trực
+              tiếp (đóng mộc nhỏ, chữ ký người lập, không watermark).
+            </li>
+            <li>
+              Các báo giá <span class="pill cancelled">Đã hủy</span>,
+              <span class="pill superseded">Đã thay thế</span> hoặc đã xóa mềm
+              đều bị khóa xuất file.
+            </li>
+          </ul>
+
+          <h3 class="sub-h">6.2 Chọn Mẫu Bản In &amp; Cấu Hình Watermark</h3>
+          <div class="grid-1">
+            <div>
+              <h4>💧 Watermark logo KKVN trên mọi trang</h4>
+              <ul style="margin: 4px 0 0; padding-left: 18px">
+                <li>
+                  Thanh công cụ Tab 3 cho phép
+                  <strong>Bật/Tắt Watermark</strong>, kéo thanh chỉnh
+                  <strong>Độ mờ (%)</strong> và <strong>Kích thước (%)</strong>.
+                </li>
+                <li>
+                  Khi bật (trên Báo giá chính thức), logo watermark sẽ xuất hiện
+                  ở giữa <strong>tất cả các trang</strong> ở cả Xem trước màn
+                  hình, In trực tiếp trình duyệt, Xuất PDF nhiều trang và Xuất
+                  Word (<code class="kbd">.doc</code>).
+                </li>
+                <li>
+                  Hệ thống tự động ghi nhớ mẫu in và cấu hình watermark ưa thích
+                  cho lần sử dụng sau.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="sub-h">6.3 Xuất file &amp; In ấn</h3>
+          <ul>
+            <li>
+              <span class="ui-btn">Xuất PDF (.pdf)</span>
+            </li>
+            <li>
+              <span class="ui-btn">Xuất Word (.doc)</span>
+            </li>
+            <li>
+              <span class="ui-btn">Xuất Excel (.xlsx)</span>
+            </li>
+            <li>
+              <span class="ui-btn navy">In</span>- Mở trực tiếp in của trình
+              duyệt.
+            </li>
+          </ul>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 7: HỒ SƠ, REV +1, HỦY & THÙNG RÁC (TAB 4)
+           =================================================================== -->
+        <section class="doc-section" id="sec-7">
+          <div class="sec-head">
+            <span class="sec-num">07</span>
+            <div>
+              <h2>
+                Quản Lý Hồ Sơ, Phiên Bản (Rev +1), Hủy &amp; Thùng Rác (Tab 4)
+              </h2>
+            </div>
+          </div>
+
+          <h3 class="sub-h">7.1 Tìm kiếm, Lọc trạng thái &amp; Cột Nhân sự</h3>
+          <ul>
+            <li>
+              Ô tìm kiếm hỗ trợ lọc tức thì theo:
+              <strong
+                >Số báo giá, Tên khách hàng, Tên dự án, Người tạo, PIC, Người
+                duyệt, Lý do hủy</strong
+              >.
+            </li>
+            <li>
+              Cột <strong>Nhân sự</strong> - 3 dòng: <strong>Tạo</strong> (người
+              lập gốc) · <strong>PIC</strong> (người phụ trách hiện tại có quyền
+              thao tác) · <strong>Duyệt</strong> (kèm dấu tích xanh khi đã
+              duyệt).
+            </li>
+          </ul>
+
+          <h3 class="sub-h">7.2 Ý nghĩa 7 trạng thái hồ sơ</h3>
+          <div class="table-scroll">
+            <table class="doc-table">
+              <thead>
+                <tr>
+                  <th>Trạng thái</th>
+                  <th>Ý nghĩa &amp; Quyền sửa</th>
+                  <th>Thao tác tiếp theo</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="pill draft">Đang soạn</span></td>
+                  <td>
+                    Báo giá mới tạo hoặc vừa rút về.
+                    <strong>Chỉ PIC</strong> được sửa.
+                  </td>
+                  <td>Sửa, Lưu, Gửi duyệt / Tự duyệt, Chuyển PIC, Xóa mềm.</td>
+                </tr>
+                <tr>
+                  <td><span class="pill pending">Chờ duyệt</span></td>
+                  <td>
+                    PIC đã gửi duyệt lên Giám đốc.
+                    <strong>Khóa sửa toàn bộ</strong>.
+                  </td>
+                  <td>
+                    Giám đốc Duyệt / Yêu cầu sửa; hoặc PIC Rút về Đang soạn.
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="pill rejected">Cần chỉnh sửa</span></td>
+                  <td>
+                    Giám đốc trả lại yêu cầu sửa. <strong>Chỉ PIC</strong> được
+                    sửa.
+                  </td>
+                  <td>
+                    PIC sửa &amp; Gửi duyệt lại; hoặc GĐ nhận PIC sửa gấp /
+                    Chuyển PIC.
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="pill approved">Đã duyệt</span></td>
+                  <td>
+                    Đã được phê duyệt chính thức.
+                    <strong>Khóa sửa vĩnh viễn</strong>.
+                  </td>
+                  <td>
+                    Xuất PDF/Word/Excel, Đánh dấu Đã gửi KH, Tạo Rev +1, Hủy.
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="pill sent">Đã gửi</span></td>
+                  <td>
+                    Đã gửi khách hàng (lưu ngày gửi &amp; cách gửi).
+                    <strong>Khóa sửa</strong>.
+                  </td>
+                  <td>
+                    Xem/tải lại bản in, Tạo Rev +1 nếu thương lượng tiếp, Hủy.
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="pill superseded">Đã thay thế</span></td>
+                  <td>
+                    Bản cũ sau khi đã tạo phiên bản mới (Rev +1).
+                    <strong>Chỉ đọc</strong>.
+                  </td>
+                  <td>
+                    Xem đối chiếu lịch sử; thao tác trên bản Rev mới nhất.
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="pill cancelled">Đã hủy</span></td>
+                  <td>
+                    Đã hủy hiệu lực (có ghi lý do &amp; người hủy).
+                    <strong>Khóa sửa &amp; In</strong>.
+                  </td>
+                  <td>
+                    Giữ nguyên trong danh sách để lưu vết, có thể Tạo Rev +1.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-h">
+            7.3 Tạo Bản Mới (Rev +1), Hủy Báo Giá &amp; Thùng Rác
+          </h3>
+          <ul>
+            <li>
+              <strong
+                >Tạo Bản Mới (<span class="ui-btn navy"
+                  >Tạo Bản Mới (Rev +1)</span
+                >):</strong
+              >
+              Khi báo giá đã duyệt/đã gửi cần sửa giá theo thương lượng mới, bấm
+              tạo phiên bản mới (VD: <code class="kbd">2601-069-01</code> →
+              <code class="kbd">2601-069-02</code>). Bản cũ tự chuyển sang
+              <span class="pill superseded">Đã thay thế</span> (chỉ đọc), bản
+              mới ở trạng thái <span class="pill draft">Đang soạn</span>.
+            </li>
+            <li>
+              <strong
+                >Hủy báo giá (<span class="ui-btn red">Hủy báo giá</span
+                >):</strong
+              >
+              Dùng cho báo giá <span class="pill approved">Đã duyệt</span> /
+              <span class="pill sent">Đã gửi</span>. Bắt buộc nhập
+              <strong>Lý do hủy</strong>; hồ sơ vẫn lưu lại trong danh sách với
+              nhãn <span class="pill cancelled">Đã hủy</span> và thông báo cho
+              PIC.
+            </li>
+            <li>
+              <strong
+                >Xóa mềm &amp; Thùng rác (<span class="ui-btn">Thùng rác</span
+                >):</strong
+              >
+              Báo giá <span class="pill draft">Đang soạn</span> /
+              <span class="pill rejected">Cần chỉnh sửa</span> khi xóa chỉ được
+              <strong>xóa mềm</strong> vào Thùng rác (không mất dữ liệu).
+              Admin/Quản lý có thể bấm
+              <span class="ui-btn green">↺ Khôi phục</span> bất kỳ lúc nào.
+            </li>
+          </ul>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 8: QUẢN TRỊ DANH MỤC & ĐỒNG BỘ EXCEL (TAB 5)
+           =================================================================== -->
+        <section class="doc-section" id="sec-8">
+          <div class="sec-head">
+            <span class="sec-num">08</span>
+            <div>
+              <h2>Quản Lý Sản Phẩm, Bảng Giá &amp; Đồng Bộ Excel (Tab 5)</h2>
+              <div class="sec-sub">
+                Dành cho Admin / Quản lý có quyền Quản lý Danh mục &amp; Đồng bộ
+                Excel
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="mini-box">
+              <h4>Tra cứu &amp; Thêm mới thủ công</h4>
+              <ul style="margin: 4px 0 0; padding-left: 18px">
+                <li>
+                  Xem và sắp xếp toàn bộ bảng cấu hình
+                  <strong>Model tháp</strong> (Lưu lượng CMH, Giá Cost, Giá cơ
+                  bản từng cụm Tháp/Quạt/Bơm/Tủ/Stage/Phí QL) và danh mục
+                  <strong>Thiết bị lẻ / Dịch vụ</strong>.
+                </li>
+                <li>
+                  Bấm <span class="ui-btn green">+ Thêm Model Tháp</span> hoặc
+                  <span class="ui-btn green">+ Thêm Thiết bị / Dịch vụ</span> để
+                  bổ sung nhanh mã hàng mới.
+                </li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Cập nhật bảng giá từ Excel</h4>
+              <ul style="margin: 4px 0 0; padding-left: 18px">
+                <li>
+                  Khi cập nhật file bảng giá
+                  <code class="kbd">Data báo giá.xlsx</code> (chuẩn 2 sheet: Giá
+                  Cost &amp; Giá Base), tải file lên trực tiếp - Tab 5 để đồng
+                  bộ toàn hệ thống.
+                </li>
+                <li>
+                  Có thể bấm <strong>Đồng bộ lại dữ liệu chuẩn</strong> khi cần
+                  khôi phục về danh mục gốc.
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div class="callout info">
+            <div class="callout-title">Lưu ý bảo toàn báo giá cũ</div>
+            Việc cập nhật giá mới - Tab 5 chỉ áp dụng cho
+            <strong>các báo giá lập mới về sau</strong>; toàn bộ đơn giá trong
+            các báo giá đã lưu/đã duyệt trước đó được giữ nguyên.
+          </div>
+        </section>
+
+        <!-- ===================================================================
+           PHẦN 9: QUẢN TRỊ TÀI KHOẢN & PHÂN QUYỀN (TAB 6)
+           =================================================================== -->
+        <section class="doc-section" id="sec-9">
+          <div class="sec-head">
+            <span class="sec-num">09</span>
+            <div>
+              <h2>Quản Lý Tài Khoản &amp; Phân Quyền (Tab 6)</h2>
+              <div class="sec-sub">
+                Dành cho Quản trị viên (Admin) — Cấp tài khoản, phân quyền chi
+                tiết và khóa truy cập
+              </div>
+            </div>
+          </div>
+
+          <ol>
+            <li>
+              Bấm <span class="ui-btn green">+ Tạo Tài Khoản Mới</span> để thêm
+              nhân sự mới (Tên đăng nhập, Họ tên hiển thị trên báo giá, Số điện
+              thoại PIC/Người duyệt, Mật khẩu ban đầu).
+            </li>
+            <li>
+              Chọn nhanh <strong>Nhóm vai trò</strong> (<em>Admin / Giám Đốc</em
+              >, <em>Quản lý KD</em>, <em>Sale</em>,
+              <em>Sale chỉ xem BG cá nhân</em>) hoặc bật/tắt chi tiết từng quyền
+              trong <strong>7 quyền hạn</strong>.
+            </li>
+            <li>
+              Khi nhân viên quên mật khẩu: Liên hệ Admin để được cấp lại mật
+              khẩu.
+            </li>
+            <li>
+              Khi nhân sự nghỉ việc: bấm
+              <span class="ui-btn red">Khóa</span> tài khoản (tài khoản bị khóa
+              không đăng nhập được nhưng toàn bộ lịch sử báo giá &amp; nhật ký
+              do nhân sự đó tạo vẫn được giữ nguyên; Giám đốc dùng
+              <span class="ui-btn sky">⇄ Chuyển PIC</span> để bàn giao các báo
+              giá đang dang dở sang Sales khác).
+            </li>
+          </ol>
+        </section>
+
+        <div class="doc-footer">
+          <strong>KYOWA KAKO VIET NAM CO., LTD</strong> · Tài liệu Hướng dẫn vận
+          hành Hệ thống Lập Báo Giá Kỹ Thuật (k2.vntechsys.com)
+        </div>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        const searchInput = document.getElementById("docSearchInput");
+        const searchClear = document.getElementById("docSearchClear");
+        const emptyBanner = document.getElementById("searchEmptyBanner");
+        const sections = Array.from(document.querySelectorAll(".doc-section"));
+        const tocLinks = Array.from(document.querySelectorAll(".toc-link"));
+
+        function normalizeVi(str) {
+          return String(str || "")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/g, "d")
+            .trim();
+        }
+
+        function applySearch() {
+          const raw = searchInput ? searchInput.value : "";
+          const q = normalizeVi(raw);
+          if (searchClear) searchClear.style.display = raw ? "block" : "none";
+          if (!q) {
+            sections.forEach((s) => s.classList.remove("search-hidden"));
+            if (emptyBanner) emptyBanner.style.display = "none";
+            return;
+          }
+          let visibleCount = 0;
+          sections.forEach((sec) => {
+            const text = normalizeVi(sec.innerText || sec.textContent);
+            const match = text.includes(q);
+            sec.classList.toggle("search-hidden", !match);
+            if (match) {
+              visibleCount++;
+              // Auto-expand matching FAQ items
+              sec.querySelectorAll("details.faq-item").forEach((d) => {
+                if (normalizeVi(d.innerText).includes(q)) d.open = true;
+              });
+            }
+          });
+          if (emptyBanner) {
+            emptyBanner.style.display = visibleCount === 0 ? "block" : "none";
+          }
+        }
+
+        if (searchInput) {
+          searchInput.addEventListener("input", applySearch);
+        }
+        if (searchClear) {
+          searchClear.addEventListener("click", () => {
+            searchInput.value = "";
+            applySearch();
+            searchInput.focus();
+          });
+        }
+
+        // Highlight active TOC item on scroll
+        if ("IntersectionObserver" in window && sections.length > 0) {
+          const io = new IntersectionObserver(
+            (entries) => {
+              const visible = entries
+                .filter((e) => e.isIntersecting)
+                .sort(
+                  (a, b) => a.boundingClientRect.top - b.boundingClientRect.top,
+                );
+              if (visible.length > 0) {
+                const id = visible[0].target.id;
+                tocLinks.forEach((a) => {
+                  a.classList.toggle(
+                    "active",
+                    a.getAttribute("href") === "#" + id,
+                  );
+                });
+              }
+            },
+            { rootMargin: "-90px 0px -65% 0px", threshold: 0.01 },
+          );
+          sections.forEach((s) => io.observe(s));
+        }
+
+        window.printGuide = function () {
+          // Open all FAQ details before printing so the PDF contains every answer
+          document.querySelectorAll("details.faq-item").forEach((d) => {
+            d.open = true;
+          });
+          window.print();
+        };
+      })();
+    </script>
+  </body>
+</html>
