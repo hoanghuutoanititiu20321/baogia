@@ -1930,6 +1930,7 @@ const App = (() => {
       stamp_type: "longan",
       approver_name: "Mr Bảo Trường",
       approver_phone: "0898-687-331",
+      pic_username: state.currentUser?.username || "",
       pic_name: state.currentUser?.full_name || "Mr Bảo Trường",
       pic_phone: state.currentUser?.phone || "0898-687-331",
       signer_name: isBasicQuote
@@ -2770,8 +2771,19 @@ const App = (() => {
       ).trim() || "—";
     const creatorHandle = rawCreatorUser ? `@${rawCreatorUser}` : "";
 
-    const picName = String(q.pic_name || "").trim() || "—";
-    const picPhone = String(q.pic_phone || "").trim();
+    const picUsername = resolveQuotePicUsername(q);
+    const matchedPicUser = picUsername
+      ? (state.users || []).find(
+          (u) =>
+            String(u.username || "").toLowerCase() ===
+            picUsername.toLowerCase(),
+        )
+      : null;
+    const picName =
+      String(q.pic_name || matchedPicUser?.full_name || "").trim() ||
+      (picUsername ? `@${picUsername}` : "—");
+    const picHandle = picUsername ? `@${picUsername}` : "";
+    const picPhone = String(q.pic_phone || matchedPicUser?.phone || "").trim();
 
     const approverName = String(q.approver_name || "").trim() || "—";
     const approverPhone = String(q.approver_phone || "").trim();
@@ -2787,6 +2799,8 @@ const App = (() => {
       creatorUsername: rawCreatorUser,
       creatorName,
       creatorHandle,
+      picUsername,
+      picHandle,
       picName,
       picPhone,
       approverName,
@@ -2818,9 +2832,8 @@ const App = (() => {
     const isCancelled = q.status === "cancelled";
     const isSuperseded = q.status === "superseded";
     const isPendingApproval = q.status === "pending_approval";
-    const isOwnQuote =
-      !q.id ||
-      Boolean(state.currentUser && q.created_by === state.currentUser.username);
+    const isCurrentPic = isCurrentUserQuotePic(q);
+    const canTransferPic = canUserTransferPic(q);
     const canWithdraw = canUserWithdrawQuote(q);
     const canSendBasic = canUserSendBasicQuote(q);
     const canMarkSentOfficial = canUserMarkSent(q);
@@ -2881,22 +2894,15 @@ const App = (() => {
     ];
 
     const isDirectorEmerg = isDirectorEmergencyEdit(q);
+    const canDirTakeover = canDirectorTakeoverRejected(q);
     const showDirectorEditedTag = hasDirectorEditedBadge(q);
-    const isPicAlreadyMe = Boolean(
-      state.currentUser?.full_name &&
-      String(q.pic_name || "")
-        .trim()
-        .toLowerCase() ===
-        String(state.currentUser.full_name).trim().toLowerCase(),
-    );
-    const needsDirectorStartGate =
-      isDirectorEmerg && Number(q.director_edit_mode || 0) !== 1;
     const dpState = resolveDeliveryPlace(q.terms);
+    const pplTop = resolveQuotePeople(q);
 
     container.innerHTML = `
       <div id="remoteUpdateBannerHost"></div>
       ${
-        isDirectorEmerg
+        canDirTakeover || isDirectorEmerg
           ? `
         <div class="director-emergency-banner">
           <div style="flex:1 1 380px;">
@@ -2905,34 +2911,40 @@ const App = (() => {
               <span class="director-edited-badge">Giám đốc chỉnh sửa và duyệt</span>
             </div>
             <div style="font-size:12.5px;color:#312e81;line-height:1.5;">
-              Báo giá do <strong>@${esc(q.created_by)}</strong> lập (PIC hiện tại: <strong>${esc(q.pic_name || "—")}</strong>).
-              ${needsDirectorStartGate ? `` : `Đã mở khóa chỉnh sửa.`}
+              ${
+                canDirTakeover
+                  ? `Người tạo: <strong>${esc(pplTop.creatorName)}</strong> (${esc(pplTop.creatorHandle || "—")}) · PIC hiện tại: <strong>${esc(pplTop.picName)}</strong>${pplTop.picHandle ? ` (${esc(pplTop.picHandle)})` : ""}`
+                  : `Bạn đang giữ quyền <strong>PIC</strong> xử lý gấp báo giá này (Người tạo: <strong>${esc(pplTop.creatorName)}</strong>${pplTop.creatorHandle ? ` ${esc(pplTop.creatorHandle)}` : ""} — đã tự động khóa sửa/gửi duyệt).`
+              }
             </div>
           </div>
           <div class="row" style="gap:6px;flex-wrap:wrap;">
             ${
-              needsDirectorStartGate
+              canDirTakeover
                 ? `
-              <button type="button" class="btn btn-sm btn-primary" style="background:#4f46e5;border-color:#4338ca;" onclick="App.startDirectorTakeoverEdit(true)"
-                      title="Chuyển người phụ trách (PIC) sang tên bạn, gắn nhãn Giám đốc chỉnh sửa và duyệt, và gửi thông báo ngay cho Sales phụ trách cũ">
-                Sửa (chuyển PIC sang tôi)
+              <button type="button" class="btn btn-sm btn-primary" style="background:#4f46e5;border-color:#4338ca;" onclick="App.startDirectorTakeoverEdit()"
+                      title="Chuyển người phụ trách (PIC) sang bạn, gắn nhãn Giám đốc chỉnh sửa và duyệt, tự động khóa thao tác của Sales cũ và gửi thông báo ngay">
+                ${iconSvg("edit")} Sửa (Chuyển PIC sang tôi)
               </button>
-              <button type="button" class="btn btn-sm" onclick="App.startDirectorTakeoverEdit(false)"
-                      title="Gắn nhãn Giám đốc chỉnh sửa và duyệt và gửi thông báo cho Sales (giữ nguyên tên PIC cũ)">
-                Sửa (giữ PIC cũ)
-              </button>
-            `
-                : !isPicAlreadyMe
-                  ? `
-              <button type="button" class="btn btn-sm btn-navy" onclick="App.startDirectorTakeoverEdit(true)"
-                      title="Chuyển người phụ trách (PIC) sang tên bạn để lịch sử ghi đúng người thực hiện">
-                Chuyển người phụ trách (PIC) sang tôi
+              <button type="button" class="btn btn-sm btn-navy" onclick="App.openTransferPicModal(${q.id})"
+                      title="Chuyển quyền phụ trách (PIC) sang Sales khác (Sales mới được sửa và gửi duyệt bình thường, Sales cũ bị khóa)">
+                ⇄ Chuyển PIC
               </button>
             `
-                  : `
+                : `
               <span style="font-size:12px;font-weight:700;color:#4338ca;background:#eef2ff;border:1px solid #c7d2fe;padding:4px 9px;border-radius:6px;">
-                ✓ Xử lý gấp
+                ✓ Đang là PIC xử lý gấp
               </span>
+              ${
+                canTransferPic
+                  ? `
+                <button type="button" class="btn btn-sm btn-navy" onclick="App.openTransferPicModal(${q.id})"
+                        title="Bàn giao lại quyền phụ trách (PIC) sang Sales khác (ghi rõ người chuyển, người nhận và thời điểm)">
+                  ⇄ Chuyển PIC
+                </button>
+              `
+                  : ""
+              }
             `
             }
           </div>
@@ -2941,10 +2953,10 @@ const App = (() => {
           : ""
       }
       ${
-        !canEdit
+        !canEdit && !canDirTakeover
           ? `
-        <div class="alert-box ${isDeleted || isCancelled ? "alert-danger" : "alert-warn"}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-          <div>
+        <div class="alert-box ${isDeleted || isCancelled ? "alert-danger" : "alert-warn"}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1 1 360px;">
             ${
               isDeleted
                 ? `
@@ -2968,11 +2980,11 @@ const App = (() => {
               <strong>Báo giá đã ${q.status === "sent" ? "gửi khách hàng" : "được phê duyệt"} (Đã khóa chỉnh sửa):</strong> Hồ sơ <strong>${esc(q.quote_number)}</strong> đã bị khóa chỉnh sửa. Nếu cần điều chỉnh, vui lòng tạo <strong>Phiên bản mới (Revi +1)</strong>.
             `
                         : `
-              <strong>Chế độ Chỉ xem (Read-only):</strong> Báo giá này do tài khoản <strong>@${esc(q.created_by || "khác")}</strong> tạo.
-              Theo quy định phân quyền, chỉ <strong>người tạo báo giá</strong> hoặc <strong>Admin</strong> mới có quyền chỉnh sửa nội dung.
+              <strong>Chế độ Chỉ xem (Quyền thao tác theo PIC):</strong> Người đảm trách (PIC) hiện tại của báo giá này là <strong>${esc(pplTop.picName)}</strong>${pplTop.picHandle ? ` (${esc(pplTop.picHandle)})` : ""}.
             `
             }
           </div>
+          <div class="row" style="gap:6px;flex-wrap:wrap;">
           ${
             q.id &&
             isDeleted &&
@@ -2990,14 +3002,27 @@ const App = (() => {
               ↺ Rút về Đang soạn
             </button>
           `
-                : q.id && !isDeleted && !isPendingApproval
-                  ? `
+                : ""
+          }
+          ${
+            canTransferPic
+              ? `
+            <button class="btn btn-sm btn-primary" style="background:#0369a1;border-color:#075985;" onclick="App.openTransferPicModal(${q.id})" title="Chuyển quyền phụ trách (PIC) sang Sales khác hoặc Giám đốc (ghi nhận người chuyển, người nhận và thời điểm)">
+              ⇄ Chuyển PIC
+            </button>
+          `
+              : ""
+          }
+          ${
+            q.id && !isDeleted && !isPendingApproval
+              ? `
             <button class="btn btn-sm btn-navy" onclick="App.createNewRevision(${q.id})">
               ${iconSvg("copy")} Tạo Bản Mới (Rev +1)
             </button>
           `
-                  : ""
+              : ""
           }
+          </div>
         </div>
       `
           : ""
@@ -3086,10 +3111,10 @@ const App = (() => {
             </label>
 
             ${
-              canEdit && !needsDirectorStartGate
+              canEdit
                 ? `
               <button class="btn btn-primary" onclick="App.saveActiveQuotation()">
-                ${iconSvg("save")} ${isDirectorEmerg ? "Lưu (Kèm lý do)" : "Lưu"}
+                ${iconSvg("save")} ${isDirectorEmerg ? "Lưu" : "Lưu"}
               </button>
               ${
                 !isBasic &&
@@ -3105,10 +3130,11 @@ const App = (() => {
               ${
                 !isBasic &&
                 canApprove &&
-                isOwnQuote &&
+                isCurrentPic &&
+                !isDirectorEmerg &&
                 (q.status === "draft" || q.status === "rejected" || !q.id)
                   ? `
-                <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()" title="Lưu và tự phê duyệt báo giá chính thức của bạn (ghi lịch sử Giám đốc tự duyệt)">
+                <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()" title="Lưu và tự phê duyệt báo giá chính thức khi bạn là PIC (ghi lịch sử Giám đốc tự duyệt)">
                   ${iconSvg("checkCircle")} Tự Phê Duyệt
                 </button>
               `
@@ -3124,18 +3150,27 @@ const App = (() => {
                   : ""
               }
             `
-                : needsDirectorStartGate
+                : canDirTakeover
                   ? `
-              <button class="btn btn-primary" style="background:#4f46e5;border-color:#4338ca;" onclick="App.startDirectorTakeoverEdit(true)" title="Chuyển PIC sang bạn, gắn nhãn Giám đốc chỉnh sửa và duyệt, thông báo cho Sales và mở khóa sửa">
-                ${iconSvg("edit")} Chuyển PIC &amp; Bắt đầu sửa
+              <button class="btn btn-primary" style="background:#4f46e5;border-color:#4338ca;" onclick="App.startDirectorTakeoverEdit()" title="Chuyển PIC sang bạn, gắn nhãn Giám đốc chỉnh sửa và duyệt, tự động khóa thao tác của Sales cũ và mở khóa sửa">
+                ${iconSvg("edit")} Sửa (chuyển PIC sang tôi)
               </button>
             `
                   : `
               <button class="btn" disabled style="opacity:0.65;cursor:not-allowed;"
-                      title="${isDeleted ? "Báo giá đã bị xóa" : isCancelled ? "Báo giá đã bị hủy" : isSuperseded ? "Báo giá đã bị thay thế (chỉ đọc)" : isPendingApproval ? "Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn" : q.status === "approved" || q.status === "sent" ? "Báo giá đã duyệt/gửi KH không được chỉnh sửa trực tiếp (kể cả Admin)" : `Chỉ người tạo (@${esc(q.created_by)}) hoặc Admin mới có quyền chỉnh sửa`}">
+                      title="${isDeleted ? "Báo giá đã bị xóa" : isCancelled ? "Báo giá đã bị hủy" : isSuperseded ? "Báo giá đã bị thay thế (chỉ đọc)" : isPendingApproval ? "Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn" : q.status === "approved" || q.status === "sent" ? "Báo giá đã duyệt/gửi KH không được chỉnh sửa trực tiếp (kể cả Admin)" : `Quyền thao tác thuộc về PIC hiện tại: ${esc(pplTop.picName)}${pplTop.picHandle ? ` (${esc(pplTop.picHandle)})` : ""}`}">
                 ${iconSvg("lock")} ${isDeleted ? "Đã xóa" : isCancelled ? "Đã hủy" : isSuperseded ? "Đã thay thế" : isPendingApproval ? "Chờ duyệt (Khóa sửa)" : q.status === "approved" || q.status === "sent" ? "Khóa sửa" : "Chỉ xem"}
               </button>
             `
+            }
+            ${
+              canTransferPic
+                ? `
+              <button class="btn" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;font-weight:700;" onclick="App.openTransferPicModal(${q.id})" title="Chuyển quyền phụ trách (PIC) sang Sales khác hoặc Giám đốc (ghi rõ người chuyển, người nhận và thời điểm)">
+                ⇄ Chuyển PIC
+              </button>
+            `
+                : ""
             }
             ${
               canWithdraw
@@ -3216,7 +3251,7 @@ const App = (() => {
         </div>
       </div>
 
-      <fieldset class="quote-edit-fieldset" ${!canEdit || needsDirectorStartGate ? "disabled" : ""}>
+      <fieldset class="quote-edit-fieldset" ${!canEdit ? "disabled" : ""}>
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">1. Thông Tin Hành Chính, Khách Hàng & Dự Án</h3>
@@ -3357,26 +3392,31 @@ const App = (() => {
                 const activeUsers = (state.users || []).filter(
                   (u) => Number(u.is_active ?? 1) !== 0,
                 );
+                const curPicUser = resolveQuotePicUsername(q);
                 const curPic = String(q.pic_name || "")
                   .trim()
                   .toLowerCase();
                 const matchedPic =
-                  !q._customPic &&
+                  activeUsers.find(
+                    (u) =>
+                      curPicUser &&
+                      String(u.username || "")
+                        .trim()
+                        .toLowerCase() === curPicUser,
+                  ) ||
                   activeUsers.find(
                     (u) =>
                       String(u.full_name || "")
                         .trim()
                         .toLowerCase() === curPic,
                   );
-                const showCustomPic = Boolean(
-                  q._customPic || (!matchedPic && curPic),
-                );
-                const ppl = resolveQuotePeople(q);
+                const canChangeInitialPic =
+                  !q.id && (canApprove || state.currentUser?.role === "admin");
 
                 return `
                   <label class="field">
                     担当者 Người đảm trách (PIC)
-                    <select id="picUserSelect" onchange="App.onSelectPicUser(this.value)">
+                    <select id="picUserSelect" onchange="App.onSelectPicUser(this.value)" ${!canChangeInitialPic ? "disabled" : ""}>
                       ${activeUsers
                         .map((u) => {
                           const rLabel =
@@ -3392,13 +3432,17 @@ const App = (() => {
                         `;
                         })
                         .join("")}
-                      <option value="__custom__" ${showCustomPic ? "selected" : ""}>+ Tùy chỉnh tên người đảm trách khác...</option>
+                      ${
+                        !matchedPic && q.pic_name
+                          ? `<option value="__legacy__" selected>${esc(q.pic_name)}</option>`
+                          : ""
+                      }
                     </select>
-                    <input type="text" id="picNameCustomInput"
-                           style="margin-top:4px; display:${showCustomPic ? "block" : "none"};"
-                           value="${esc(q.pic_name || "")}"
-                           placeholder="Nhập họ tên người đảm trách..."
-                           oninput="App.updateQField('pic_name', this.value)">
+                    ${
+                      q.id
+                        ? `<div style="font-size:11px;color:var(--muted);margin-top:3px;">Quyền thao tác theo PIC. Giám đốc dùng nút <strong>⇄ Chuyển PIC</strong> ở thanh công cụ để bàn giao (ghi đầy đủ lịch sử).</div>`
+                        : ""
+                    }
                   </label>
                   <label class="field">
                     SĐT Người đảm trách
@@ -4265,7 +4309,7 @@ const App = (() => {
       <div class="card" style="padding:12px 16px;">
         <div class="row" style="justify-content: flex-end; gap:8px;">
           ${
-            canEdit && !needsDirectorStartGate
+            canEdit
               ? `
             <button class="btn btn-primary" onclick="App.saveActiveQuotation()">
               ${iconSvg("save")} ${isDirectorEmerg ? "Lưu (Kèm lý do)" : "Lưu"}
@@ -4284,7 +4328,8 @@ const App = (() => {
             ${
               !isBasic &&
               canApprove &&
-              isOwnQuote &&
+              isCurrentPic &&
+              !isDirectorEmerg &&
               (q.status === "draft" || q.status === "rejected" || !q.id)
                 ? `
               <button class="btn btn-primary" style="background:#0284c7;border-color:#0284c7;" onclick="App.saveAndSelfApproveQuotation()">
@@ -4303,16 +4348,22 @@ const App = (() => {
                 : ""
             }
           `
-              : needsDirectorStartGate
+              : canDirTakeover
                 ? `
-            <button class="btn btn-primary" style="background:#4f46e5;border-color:#4338ca;" onclick="App.startDirectorTakeoverEdit(true)">
+            <button class="btn btn-primary" style="background:#4f46e5;border-color:#4338ca;" onclick="App.startDirectorTakeoverEdit()">
               ${iconSvg("edit")} Chuyển PIC sang tôi &amp; Bắt đầu sửa
-            </button>
-            <button class="btn" onclick="App.startDirectorTakeoverEdit(false)">
-              Bắt đầu sửa (giữ PIC cũ)
             </button>
           `
                 : ""
+          }
+          ${
+            canTransferPic
+              ? `
+            <button class="btn" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;font-weight:700;" onclick="App.openTransferPicModal(${q.id})">
+              ⇄ Chuyển PIC
+            </button>
+          `
+              : ""
           }
           ${
             canWithdraw
@@ -4437,30 +4488,22 @@ const App = (() => {
   function onSelectPicUser(val) {
     const q = state.activeQuote;
     if (!q) return;
-
-    const customInput = document.getElementById("picNameCustomInput");
-    const phoneInput = document.getElementById("picPhoneInput");
-
-    if (val === "__custom__") {
-      q._customPic = true;
-      if (customInput) {
-        customInput.style.display = "block";
-        customInput.focus();
-      }
+    if (q.id) {
+      toast(
+        'Vui lòng dùng nút "⇄ Chuyển PIC" để đổi người phụ trách cho báo giá đã lưu.',
+      );
       return;
     }
 
+    const phoneInput = document.getElementById("picPhoneInput");
     const user = (state.users || []).find((u) => String(u.id) === String(val));
     if (!user) return;
 
     q._customPic = false;
+    q.pic_username = user.username || "";
     q.pic_name = user.full_name || "";
     q.pic_phone = user.phone || "";
 
-    if (customInput) {
-      customInput.value = q.pic_name;
-      customInput.style.display = "none";
-    }
     if (phoneInput) {
       phoneInput.value = q.pic_phone;
     }
@@ -6098,6 +6141,7 @@ const App = (() => {
         stamp_type: "longan",
         approver_name: "Mr Yamanaka Masayuki",
         approver_phone: "0908-687-147",
+        pic_username: state.currentUser?.username || "",
         pic_name: state.currentUser?.full_name || "Mr Bảo Trường",
         pic_phone: state.currentUser?.phone || "0898-687-331",
         signer_name: "NGUYỄN BẢO TRƯỜNG",
@@ -6174,6 +6218,7 @@ const App = (() => {
         stamp_type: "tayninh",
         approver_name: "Mr Bảo Trường",
         approver_phone: "0898-687-331",
+        pic_username: state.currentUser?.username || "",
         pic_name: state.currentUser?.full_name || "Mrs Cẩm Tú",
         pic_phone: state.currentUser?.phone || "0908-470-417",
         signer_name: "NGUYỄN BẢO TRƯỜNG",
@@ -6444,14 +6489,97 @@ const App = (() => {
     };
   }
 
-  // Mã 25: Giám đốc được phép sửa trực tiếp & duyệt báo giá chính thức ở trạng thái Cần chỉnh sửa (rejected) khi Sales vắng
+  // Quyền thao tác theo PIC: xác định chính xác tài khoản PIC hiện tại của báo giá
+  function resolveQuotePicUsername(q) {
+    if (!q) return "";
+    if (!q.id) {
+      return String(q.pic_username || state.currentUser?.username || "")
+        .trim()
+        .toLowerCase();
+    }
+    const explicit = String(q.pic_username || "")
+      .trim()
+      .toLowerCase();
+    if (explicit) return explicit;
+    const picNameRaw = String(q.pic_name || "")
+      .trim()
+      .toLowerCase();
+    if (picNameRaw && Array.isArray(state.users)) {
+      const exact = state.users.find(
+        (u) =>
+          String(u.full_name || "")
+            .trim()
+            .toLowerCase() === picNameRaw,
+      );
+      if (exact?.username) return String(exact.username).trim().toLowerCase();
+      const fuzzy = state.users.find((u) => {
+        const fn = String(u.full_name || "")
+          .trim()
+          .toLowerCase();
+        return fn && (picNameRaw.includes(fn) || fn.includes(picNameRaw));
+      });
+      if (fuzzy?.username) return String(fuzzy.username).trim().toLowerCase();
+    }
+    return String(q.created_by || "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function isCurrentUserQuotePic(q) {
+    if (!q || !state.currentUser) return false;
+    if (!q.id) return true;
+    const picUser = resolveQuotePicUsername(q);
+    return Boolean(
+      picUser &&
+      picUser ===
+        String(state.currentUser.username || "")
+          .trim()
+          .toLowerCase(),
+    );
+  }
+
+  function canUserTransferPic(q) {
+    if (!q || !q.id) return false;
+    if (Number(q.is_deleted || 0) === 1) return false;
+    if (
+      [
+        "pending_approval",
+        "approved",
+        "sent",
+        "cancelled",
+        "superseded",
+      ].includes(q.status)
+    )
+      return false;
+    if (!state.currentUser) return false;
+    return Boolean(
+      state.permissions.canApproveQuote || state.currentUser.role === "admin",
+    );
+  }
+
+  // Giám đốc đang xem báo giá chính thức Cần chỉnh sửa (chưa phải PIC) -> có thể nhận PIC & bắt đầu sửa trực tiếp
+  function canDirectorTakeoverRejected(q) {
+    if (!q || !q.id) return false;
+    if (Number(q.is_deleted || 0) === 1) return false;
+    if (isBasicQuote(q)) return false;
+    if (q.status !== "rejected") return false;
+    if (!state.currentUser || !state.permissions.canApproveQuote) return false;
+    return !isCurrentUserQuotePic(q);
+  }
+
+  // Mã 25 + Quyền theo PIC: Giám đốc ĐÃ là PIC xử lý gấp báo giá chính thức ở trạng thái Cần chỉnh sửa
   function isDirectorEmergencyEdit(q) {
     if (!q || !q.id) return false;
     if (Number(q.is_deleted || 0) === 1) return false;
     if (isBasicQuote(q)) return false;
     if (q.status !== "rejected") return false;
     if (!state.currentUser || !state.permissions.canApproveQuote) return false;
-    return q.created_by !== state.currentUser.username;
+    if (!isCurrentUserQuotePic(q)) return false;
+    return (
+      Number(q.director_edit_mode || 0) === 1 ||
+      String(q.created_by || "").toLowerCase() !==
+        String(state.currentUser.username || "").toLowerCase()
+    );
   }
 
   function hasDirectorEditedBadge(q) {
@@ -6462,8 +6590,9 @@ const App = (() => {
     );
   }
 
+  // Quyền thao tác theo PIC: CHỈ PIC hiện tại mới có quyền sửa, lưu, gửi duyệt (người tạo gốc không có quyền nếu không còn là PIC, kể cả Sales hay Giám đốc/Admin)
   function canUserEditQuote(q) {
-    if (!q || !q.id) return true; // New unsaved quotation can be created by anyone
+    if (!q || !q.id) return true; // Báo giá mới chưa lưu
     if (Number(q.is_deleted || 0) === 1) return false;
     // Mã 17, 21, 24 & 25(6): Khóa chỉnh sửa khi Chờ duyệt, Đã duyệt, Đã gửi, Đã hủy, Đã thay thế (kể cả Admin/Giám đốc)
     if (
@@ -6477,21 +6606,16 @@ const App = (() => {
     )
       return false;
     if (!state.currentUser) return false;
-    if (isDirectorEmergencyEdit(q)) return true;
-    return (
-      state.currentUser.role === "admin" ||
-      q.created_by === state.currentUser.username
-    );
+    return isCurrentUserQuotePic(q);
   }
 
-  // Mã 24: Khi Chờ duyệt, CHỈ người lập báo giá (Sales đã gửi duyệt) mới có quyền Rút về Đang soạn
-  // (Giám đốc / Admin đã có nút Phê duyệt & Yêu cầu sửa)
+  // Mã 24 + Quyền theo PIC: Khi Chờ duyệt, CHỈ PIC hiện tại (người đã gửi duyệt) mới có quyền Rút về Đang soạn
   function canUserWithdrawQuote(q) {
     if (!q || !q.id) return false;
     if (Number(q.is_deleted || 0) === 1) return false;
     if (q.status !== "pending_approval") return false;
     if (!state.currentUser) return false;
-    return q.created_by === state.currentUser.username;
+    return isCurrentUserQuotePic(q);
   }
 
   function markActiveQuoteClean() {
@@ -7268,20 +7392,21 @@ const App = (() => {
     if (q.status === "approved" || q.status === "sent") {
       return `Báo giá ${q.quote_number} đã được duyệt / gửi KH nên đã khóa chỉnh sửa (kể cả Admin). Hãy tạo Bản Mới (Rev +1) nếu muốn điều chỉnh!`;
     }
-    return `Chỉ người tạo (@${q.created_by}) hoặc Admin mới có quyền chỉnh sửa báo giá này.`;
+    const ppl = resolveQuotePeople(q);
+    return `Quyền thao tác thuộc về PIC hiện tại: ${ppl.picName}${ppl.picHandle ? ` (${ppl.picHandle})` : ""}. Người tạo hoặc tài khoản không phải PIC không có quyền chỉnh sửa, lưu hoặc gửi duyệt báo giá này.`;
   }
 
   function assertCanEditActiveQuote(markDirty = true) {
     const q = state.activeQuote;
     if (!q) return false;
     if (!canUserEditQuote(q)) {
-      toast(getActiveQuoteLockMessage(q));
-      return false;
-    }
-    if (isDirectorEmergencyEdit(q) && Number(q.director_edit_mode || 0) !== 1) {
-      toast(
-        'Vui lòng bấm "Chuyển PIC sang tôi & Bắt đầu sửa" hoặc "Bắt đầu sửa (giữ PIC cũ)" để bắt đầu chỉnh sửa báo giá này.',
-      );
+      if (canDirectorTakeoverRejected(q)) {
+        toast(
+          'Vui lòng bấm "Chuyển PIC sang tôi & Bắt đầu sửa" trước khi chỉnh sửa (Sales cũ sẽ tự động bị khóa).',
+        );
+      } else {
+        toast(getActiveQuoteLockMessage(q));
+      }
       return false;
     }
     if (markDirty) {
@@ -7312,6 +7437,7 @@ const App = (() => {
         "QUOTE_SUPERSEDED",
         "QUOTE_LOCKED",
         "QUOTE_PENDING_LOCKED",
+        "NOT_QUOTE_PIC",
       ].includes(code)
     ) {
       const titleMap = {
@@ -7320,6 +7446,7 @@ const App = (() => {
         QUOTE_SUPERSEDED: `${iconSvg("lock")} Báo Giá Đã Thay Thế`,
         QUOTE_PENDING_LOCKED: `${iconSvg("lock")} Đang Chờ Giám Đốc Duyệt`,
         QUOTE_LOCKED: `${iconSvg("lock")} Báo Giá Đã Khóa Chỉnh Sửa`,
+        NOT_QUOTE_PIC: `${iconSvg("lock")} Quyền Thao Tác Thuộc Về PIC Hiện Tại`,
       };
       openConfirmModal({
         title: titleMap[code] || `${iconSvg("alert")} Thao Tác Bị Chặn`,
@@ -7391,7 +7518,7 @@ const App = (() => {
     return (list || [])
       .map(
         (q) =>
-          `${q.id}|${q.status}|${q.is_deleted || 0}|${q.edit_version || 1}|${q.updated_at || ""}|${q.total_after_tax || 0}|${q.approved_by || ""}|${q.approval_type || ""}|${q.director_edit_mode || 0}|${q.pic_name || ""}|${q.cancelled_at || ""}|${q.sent_at || ""}`,
+          `${q.id}|${q.status}|${q.is_deleted || 0}|${q.edit_version || 1}|${q.updated_at || ""}|${q.total_after_tax || 0}|${q.approved_by || ""}|${q.approval_type || ""}|${q.director_edit_mode || 0}|${q.pic_username || ""}|${q.pic_name || ""}|${q.cancelled_at || ""}|${q.sent_at || ""}`,
       )
       .join(";");
   }
@@ -7465,24 +7592,20 @@ const App = (() => {
     if (q.status !== "approved") return false;
     if (!state.currentUser) return false;
     return (
+      isCurrentUserQuotePic(q) ||
       state.currentUser.role === "admin" ||
-      state.permissions.canApproveQuote ||
-      q.created_by === state.currentUser.username
+      state.permissions.canApproveQuote
     );
   }
 
-  // Mã 23: Chỉ Báo giá CĂN BẢN (chưa gửi, chưa hủy/xóa/thay thế) mới có nút "Gửi báo giá"
+  // Mã 23 + Quyền theo PIC: Chỉ PIC hiện tại mới có nút "Gửi báo giá" cho Báo giá CĂN BẢN
   function canUserSendBasicQuote(q) {
     if (!q || !isBasicQuote(q)) return false;
     if (Number(q.is_deleted || 0) === 1) return false;
     if (["sent", "cancelled", "superseded"].includes(q.status)) return false;
     if (!state.currentUser) return false;
     if (!q.id) return true;
-    return (
-      state.currentUser.role === "admin" ||
-      state.permissions.canApproveQuote ||
-      q.created_by === state.currentUser.username
-    );
+    return isCurrentUserQuotePic(q);
   }
 
   // Mã 21(2): Chỉ Báo giá ĐÃ DUYỆT hoặc ĐÃ GỬI mới có nút Hủy (bắt buộc lý do)
@@ -7492,10 +7615,10 @@ const App = (() => {
     if (q.status !== "approved" && q.status !== "sent") return false;
     if (!state.currentUser) return false;
     return (
+      isCurrentUserQuotePic(q) ||
       state.currentUser.role === "admin" ||
       state.permissions.canApproveQuote ||
-      state.permissions.canDeleteQuote ||
-      q.created_by === state.currentUser.username
+      state.permissions.canDeleteQuote
     );
   }
 
@@ -7599,10 +7722,10 @@ const App = (() => {
     return true;
   }
 
-  // Mã 25(2)(3)(5): Giám đốc chuyển phụ trách (tùy chọn) & bắt đầu sửa trực tiếp báo giá Cần chỉnh sửa
-  async function startDirectorTakeoverEdit(transferPic = true) {
+  // Mã 25 + Quyền theo PIC: Giám đốc nhận PIC & bắt đầu sửa trực tiếp báo giá Cần chỉnh sửa (tự động khóa Sales cũ)
+  async function startDirectorTakeoverEdit() {
     const q = state.activeQuote;
-    if (!isDirectorEmergencyEdit(q)) {
+    if (!canDirectorTakeoverRejected(q) && !isDirectorEmergencyEdit(q)) {
       toast(
         "Chỉ áp dụng cho Giám đốc xử lý báo giá chính thức đang ở trạng thái Cần chỉnh sửa.",
       );
@@ -7612,7 +7735,7 @@ const App = (() => {
       const res = await api(`/api/quotations/${q.id}/director-takeover`, {
         method: "POST",
         body: JSON.stringify({
-          transfer_pic: Boolean(transferPic),
+          transfer_pic: true,
           edit_version: Number(q.edit_version || 1),
         }),
       });
@@ -7622,9 +7745,7 @@ const App = (() => {
       state.lastQuotesFingerprint = computeQuotesFingerprint(state.quotations);
       renderAll();
       toast(
-        transferPic
-          ? `Đã chuyển người phụ trách (PIC) sang ${state.currentUser?.full_name}, gắn nhãn "Giám đốc chỉnh sửa và duyệt" và thông báo cho Sales phụ trách cũ!`
-          : `Đã bắt đầu chế độ "Giám đốc chỉnh sửa và duyệt" và gửi thông báo cho Sales phụ trách!`,
+        `Đã chuyển người phụ trách (PIC) sang ${state.currentUser?.full_name}, gắn nhãn "Giám đốc chỉnh sửa và duyệt" và tự động khóa thao tác của Sales cũ!`,
       );
     } catch (err) {
       if (err.status === 409 && err.data?.code === "VERSION_CONFLICT") {
@@ -7634,6 +7755,113 @@ const App = (() => {
       if (handleQuoteBlockedError(err)) return;
       toast("Lỗi: " + err.message);
     }
+  }
+
+  // Chuyển quyền phụ trách (PIC) sang Sales khác hoặc Giám đốc (ghi người chuyển, người nhận, thời điểm)
+  function openTransferPicModal(id) {
+    const target =
+      state.quotations.find((q) => q.id === id) ||
+      (state.activeQuote?.id === id ? state.activeQuote : null);
+    if (!target) return;
+    if (!canUserTransferPic(target)) {
+      toast(
+        "Chỉ Giám đốc / Quản lý / Admin mới có quyền chuyển PIC trên báo giá Đang soạn hoặc Cần chỉnh sửa.",
+      );
+      return;
+    }
+    const ppl = resolveQuotePeople(target);
+    const curPicUsername = resolveQuotePicUsername(target);
+    const candidates = (state.users || []).filter(
+      (u) =>
+        Number(u.is_active ?? 1) !== 0 &&
+        String(u.username || "")
+          .trim()
+          .toLowerCase() !== curPicUsername,
+    );
+    if (candidates.length === 0) {
+      toast("Không có tài khoản hoạt động nào khác để chuyển PIC.");
+      return;
+    }
+
+    openConfirmModal({
+      title: `⇄ Chuyển Người Phụ Trách (PIC) — ${esc(target.quote_number)}`,
+      okText: "⇄ Xác nhận Chuyển PIC",
+      isDanger: false,
+      maxWidth: 600,
+      messageHtml: `
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.55;">
+          <div>• Số báo giá: <strong style="color:var(--navy)">${esc(target.quote_number)}</strong> ${getQuoteTypeBadgeHtml(target)}</div>
+          <div>• Khách hàng: <strong>${esc(target.customer_name)}</strong></div>
+          <div>• Người tạo: <strong>${esc(ppl.creatorName)}</strong>${ppl.creatorHandle ? ` (${esc(ppl.creatorHandle)})` : ""}</div>
+          <div>• PIC hiện tại: <strong style="color:#0369a1">${esc(ppl.picName)}</strong>${ppl.picHandle ? ` (${esc(ppl.picHandle)})` : ""}</div>
+        </div>
+        <div style="font-size:12.5px;color:#334155;margin-bottom:12px;line-height:1.5;">
+          Sau khi chuyển, <strong>PIC mới</strong> sẽ được quyền chỉnh sửa, lưu và gửi duyệt. <strong>PIC cũ</strong> và <strong>người tạo</strong> sẽ tự động bị khóa thao tác.
+        </div>
+        <label class="field" style="margin-bottom:10px;">
+          <strong>Chọn Người nhận quyền phụ trách (PIC mới) <span style="color:var(--red)">*</span></strong>
+          <select id="transferPicTargetSelect" style="margin-top:4px;">
+            ${candidates
+              .map((u) => {
+                const rLabel =
+                  u.role === "admin"
+                    ? "Admin / Giám đốc"
+                    : u.role === "manager"
+                      ? "Quản lý KD"
+                      : "Sales";
+                return `<option value="${esc(u.username)}">${esc(u.full_name)} (@${esc(u.username)} · ${rLabel})${u.phone ? ` · ${esc(u.phone)}` : ""}</option>`;
+              })
+              .join("")}
+          </select>
+        </label>
+        <label class="field">
+          Lý do chuyển PIC (Tùy chọn)
+          <textarea id="transferPicReasonInput" rows="2" placeholder="VD: Sales cũ đi công tác / bàn giao cho Sales mới tiếp tục xử lý và gửi duyệt..." style="width:100%;margin-top:4px;"></textarea>
+        </label>
+      `,
+      onConfirm: async () => {
+        const targetUsername = String(
+          document.getElementById("transferPicTargetSelect")?.value || "",
+        ).trim();
+        const reason = String(
+          document.getElementById("transferPicReasonInput")?.value || "",
+        ).trim();
+        if (!targetUsername) {
+          toast("Vui lòng chọn người nhận quyền phụ trách (PIC mới).");
+          return false;
+        }
+        try {
+          const res = await api(`/api/quotations/${id}/transfer-pic`, {
+            method: "POST",
+            body: JSON.stringify({
+              target_username: targetUsername,
+              reason,
+              edit_version: Number(target.edit_version || 1),
+            }),
+          });
+          if (state.activeQuote && state.activeQuote.id === id) {
+            state.activeQuote = res.quote;
+            markActiveQuoteClean();
+          }
+          await loadBootstrap();
+          state.lastQuotesFingerprint = computeQuotesFingerprint(
+            state.quotations,
+          );
+          renderAll();
+          toast(
+            `Đã chuyển PIC báo giá ${res.quote.quote_number} sang ${res.quote.pic_name} thành công!`,
+          );
+        } catch (err) {
+          if (err.status === 409 && err.data?.code === "VERSION_CONFLICT") {
+            handleVersionConflictError(err, id);
+            return;
+          }
+          if (handleQuoteBlockedError(err)) return;
+          toast("Lỗi chuyển PIC: " + err.message);
+          return false;
+        }
+      },
+    });
   }
 
   // Mã 25(3)(4): Modal lưu sửa bắt buộc nhập lý do & hiển thị danh sách thay đổi trước/sau cho Giám đốc
@@ -7899,13 +8127,10 @@ const App = (() => {
       toast("Tài khoản Sales không có quyền tự phê duyệt báo giá.");
       return;
     }
-    if (
-      state.activeQuote?.id &&
-      state.activeQuote.created_by &&
-      state.activeQuote.created_by !== state.currentUser?.username
-    ) {
+    if (state.activeQuote?.id && !isCurrentUserQuotePic(state.activeQuote)) {
+      const picInfo = resolveQuotePeople(state.activeQuote);
       toast(
-        `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Vui lòng chờ @${state.activeQuote.created_by} gửi duyệt.`,
+        `Chỉ PIC hiện tại (${picInfo.picName}${picInfo.picHandle ? ` ${picInfo.picHandle}` : ""}) mới có quyền tự phê duyệt báo giá chưa gửi duyệt.`,
       );
       return;
     }
@@ -8244,7 +8469,7 @@ const App = (() => {
     if (!target) return;
     if (!canUserWithdrawQuote(target)) {
       toast(
-        "Chỉ người lập báo giá đã gửi duyệt mới có thể Rút về Đang soạn. Giám đốc / Admin vui lòng dùng Phê duyệt hoặc Yêu cầu sửa.",
+        "Chỉ PIC hiện tại đã gửi duyệt mới có thể Rút về Đang soạn. Giám đốc / Admin vui lòng dùng Phê duyệt hoặc Yêu cầu sửa.",
       );
       return;
     }
@@ -8344,12 +8569,15 @@ const App = (() => {
       !isBasicQuote(target) &&
       (Number(target.director_edit_mode || 0) === 1 ||
         (target.status === "rejected" &&
-          target.created_by !== state.currentUser?.username));
+          isCurrentUserQuotePic(target) &&
+          String(target.created_by || "").toLowerCase() !==
+            String(state.currentUser?.username || "").toLowerCase()));
     const isSelfApprove =
       isApprove &&
       !isDirectorEditedApprove &&
       target &&
-      target.created_by === state.currentUser?.username;
+      isCurrentUserQuotePic(target) &&
+      target.status !== "pending_approval";
 
     const title = isApprove
       ? isDirectorEditedApprove
@@ -8446,6 +8674,7 @@ const App = (() => {
         DIRECTOR_TAKEOVER_EDIT: "Giám đốc chỉnh sửa và duyệt",
         DIRECTOR_EDIT_QUOTE: "Giám đốc chỉnh sửa và duyệt",
         DIRECTOR_EDIT_APPROVE_QUOTE: "Giám đốc chỉnh sửa và duyệt",
+        TRANSFER_PIC: "Chuyển PIC",
         DELIVERY_PLACE_CUSTOM: "Địa điểm giao hàng (Khác)",
         REJECT_QUOTE: "Yêu cầu sửa",
         NEW_REVISION: "Tạo Revision",
@@ -8500,16 +8729,19 @@ const App = (() => {
                         l.action === "DIRECTOR_TAKEOVER_EDIT" ||
                         l.action === "DIRECTOR_EDIT_QUOTE" ||
                         l.action === "DIRECTOR_EDIT_APPROVE_QUOTE";
+                      const isTransferPicAction = l.action === "TRANSFER_PIC";
                       const badgeCls = isDirAction
                         ? "director-edited-badge"
-                        : l.action === "SELF_APPROVE_QUOTE"
-                          ? "self-approved-badge"
-                          : l.action === "CANCEL_QUOTE" ||
-                              l.action === "SOFT_DELETE_QUOTE"
-                            ? "status-pill status-cancelled"
-                            : "tag-included";
+                        : isTransferPicAction
+                          ? "transfer-pic-badge"
+                          : l.action === "SELF_APPROVE_QUOTE"
+                            ? "self-approved-badge"
+                            : l.action === "CANCEL_QUOTE" ||
+                                l.action === "SOFT_DELETE_QUOTE"
+                              ? "status-pill status-cancelled"
+                              : "tag-included";
                       return `
-                        <div class="history-entry-card ${isDirAction ? "is-director" : ""}">
+                        <div class="history-entry-card ${isDirAction ? "is-director" : isTransferPicAction ? "is-transfer" : ""}">
                           <div class="history-entry-head">
                             <div class="history-entry-meta">
                               <span class="history-entry-time">${esc(formatDateTimeVN(l.created_at))}</span>
@@ -13769,7 +14001,7 @@ ${
                               ? "Đang chờ Giám đốc duyệt. Muốn sửa, bấm Rút về Đang soạn"
                               : q.status === "approved" || q.status === "sent"
                                 ? `Báo giá ${q.status === "sent" ? "Đã gửi" : "Đã duyệt"} (Khóa chỉnh sửa - Nhấn để xem chi tiết)`
-                                : `Báo giá do ${ppl.creatorName} (${ppl.creatorHandle}) tạo (Chế độ Chỉ xem)`;
+                                : `Quyền thao tác thuộc về PIC hiện tại: ${ppl.picName}${ppl.picHandle ? ` (${ppl.picHandle})` : ""} (Chế độ Chỉ xem)`;
 
                         const displayApproverMain =
                           ppl.approverName && ppl.approverName !== "—"
@@ -13788,29 +14020,30 @@ ${
                             ? `Người duyệt: ${displayApproverMain}${ppl.isDiffActualApprover ? ` | Thực duyệt: ${ppl.approvedBy}` : ""}${selfApprovedLabel}${dtStr ? ` (${dtStr})` : ""}`
                             : `Người duyệt: ${displayApproverMain}`;
 
-                        const isSelfOwned = Boolean(
-                          state.currentUser &&
-                          q.created_by === state.currentUser.username,
-                        );
-                        // Chỉ hiện nút Tự phê duyệt khi chính Giám đốc / Quản lý là người tạo báo giá (không hiện trên BG Đang soạn của Sales)
+                        const isPicRow = isCurrentUserQuotePic(q);
+                        const canTransferPicRow =
+                          !showingTrash && canUserTransferPic(q);
+                        const isDirectorEmergRow = isDirectorEmergencyEdit(q);
+                        // Quyền theo PIC: Chỉ hiện nút Tự phê duyệt khi chính Giám đốc / Quản lý đang là PIC hiện tại
                         const canSelfApproveRow =
                           !showingTrash &&
                           !isBasic &&
                           canApprove &&
                           (q.status === "draft" || q.status === "rejected") &&
-                          isSelfOwned;
+                          isPicRow &&
+                          !isDirectorEmergRow;
                         const canApprovePendingRow =
                           !showingTrash &&
                           !isBasic &&
                           canApprove &&
                           q.status === "pending_approval";
-                        // Mã 25: Giám đốc được phép xử lý & duyệt trực tiếp báo giá chính thức ở trạng thái Cần chỉnh sửa của Sales
+                        // Mã 25 + PIC: Chỉ duyệt trực tiếp báo giá Cần chỉnh sửa khi Giám đốc ĐÃ nhận PIC
                         const canDirectorApproveRejectedRow =
                           !showingTrash &&
                           !isBasic &&
                           canApprove &&
                           q.status === "rejected" &&
-                          !isSelfOwned;
+                          isDirectorEmergRow;
                         const showDirectorBadgeRow = hasDirectorEditedBadge(q);
 
                         return `
@@ -13959,6 +14192,13 @@ ${
                             : ""
                         }
                         <button class="btn btn-icon" onclick="App.openQuoteHistoryModal(${q.id})" title="Xem lịch sử chỉnh sửa, phê duyệt, xóa/hủy">${iconSvg("clock")}</button>
+                        ${
+                          canTransferPicRow
+                            ? `
+                          <button class="btn btn-sm" style="background:#e0f2fe;border-color:#7dd3fc;color:#0369a1;padding:3px 7px;font-size:11px;font-weight:700;" onclick="App.openTransferPicModal(${q.id})" title="Chuyển quyền phụ trách (PIC) sang Sales khác hoặc Giám đốc (ghi lịch sử người chuyển, người nhận và thời điểm)">⇄ PIC</button>
+                        `
+                            : ""
+                        }
                         ${
                           canWithdrawRow
                             ? `
@@ -15599,7 +15839,7 @@ ${
       const qBadge = document.getElementById("quotesCountBadge");
       if (qBadge) qBadge.textContent = String(state.quotations.length);
 
-      // Mã 21(5)/(a): Nếu báo giá đang mở vừa bị xóa mềm / hủy / thay thế ở phiên khác -> KHÓA NGAY LẬP TỨC!
+      // Mã 21(5)/(a) & Quyền theo PIC: Nếu báo giá đang mở vừa bị xóa/hủy/thay thế/chuyển PIC/đổi trạng thái khóa ở phiên khác -> ĐỒNG BỘ & KHÓA NGAY!
       const meta = data.active_quote_meta;
       if (meta && state.activeQuote && state.activeQuote.id === meta.id) {
         const becameDeleted =
@@ -15611,13 +15851,42 @@ ${
         const becameSuperseded =
           meta.status === "superseded" &&
           state.activeQuote.status !== "superseded";
-        if (becameDeleted || becameCancelled || becameSuperseded) {
+        const becamePending =
+          meta.status === "pending_approval" &&
+          state.activeQuote.status !== "pending_approval";
+        const becameApprovedOrSent =
+          (meta.status === "approved" || meta.status === "sent") &&
+          !["approved", "sent"].includes(state.activeQuote.status);
+        const oldPicUser = resolveQuotePicUsername(state.activeQuote);
+        const newPicUser = resolveQuotePicUsername(meta);
+        const picChanged = Boolean(newPicUser && oldPicUser !== newPicUser);
+
+        if (
+          becameDeleted ||
+          becameCancelled ||
+          becameSuperseded ||
+          becamePending ||
+          becameApprovedOrSent ||
+          picChanged
+        ) {
           state.activeQuote = meta;
           markActiveQuoteClean();
           updateActiveQuoteBadge();
           if (state.activeTab === "flow2") renderFlow2();
           if (state.activeTab === "print") renderPrintView();
-          toast(getActiveQuoteLockMessage(meta));
+          if (picChanged) {
+            if (isCurrentUserQuotePic(meta)) {
+              toast(
+                `Bạn vừa được bàn giao quyền phụ trách (PIC) báo giá ${meta.quote_number}. Đã mở khóa chỉnh sửa & gửi duyệt!`,
+              );
+            } else {
+              toast(
+                `PIC báo giá ${meta.quote_number} đã chuyển sang ${meta.pic_name || newPicUser}. Quyền chỉnh sửa / gửi duyệt của bạn đã tự động khóa.`,
+              );
+            }
+          } else {
+            toast(getActiveQuoteLockMessage(meta));
+          }
         }
       }
 
@@ -15851,6 +16120,7 @@ ${
     saveAndSubmitForApproval,
     saveAndSelfApproveQuotation,
     startDirectorTakeoverEdit,
+    openTransferPicModal,
     directorSaveAndApproveQuotation,
     openQuoteHistoryModal,
     loadQuotationById,

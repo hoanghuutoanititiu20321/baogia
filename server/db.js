@@ -304,8 +304,34 @@ function initDatabase() {
   ensureColumn('quotations', 'director_edited_at', "TEXT DEFAULT ''");
   ensureColumn('quotations', 'previous_pic_username', "TEXT DEFAULT ''");
   ensureColumn('quotations', 'previous_pic_name', "TEXT DEFAULT ''");
+  // Quyền thao tác theo PIC: lưu chính xác username của người đảm trách (PIC) hiện tại
+  ensureColumn('quotations', 'pic_username', "TEXT DEFAULT ''");
 
   seedIfEmpty();
+
+  // Backfill an toàn pic_username cho các báo giá cũ chưa có cột pic_username
+  try {
+    const missingPicRows = db.prepare("SELECT id, pic_name, created_by FROM quotations WHERE COALESCE(TRIM(pic_username), '') = ''").all();
+    if (missingPicRows.length > 0) {
+      const allUsers = db.prepare('SELECT username, full_name FROM users').all();
+      const updStmt = db.prepare('UPDATE quotations SET pic_username = ? WHERE id = ?');
+      for (const r of missingPicRows) {
+        const pn = String(r.pic_name || '').trim().toLowerCase();
+        let matched = null;
+        if (pn) {
+          matched = allUsers.find(u => String(u.full_name || '').trim().toLowerCase() === pn)
+            || allUsers.find(u => {
+              const fn = String(u.full_name || '').trim().toLowerCase();
+              return fn && (pn.includes(fn) || fn.includes(pn));
+            });
+        }
+        const resolved = matched ? matched.username : (r.created_by || '');
+        if (resolved) updStmt.run(resolved, r.id);
+      }
+    }
+  } catch (err) {
+    console.error('Backfill pic_username error:', err);
+  }
 }
 
 function getPumpSpecHint(pumpModel) {

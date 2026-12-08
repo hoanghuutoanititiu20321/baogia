@@ -220,9 +220,11 @@ function formatQuoteRow(row, includeCost) {
       if (creatorRow && creatorRow.full_name) createdByName = creatorRow.full_name;
     } catch {}
   }
+  const resolvedPic = resolveQuotePicInfo(row);
   return {
     ...row,
     created_by_name: createdByName,
+    pic_username: resolvedPic.username,
     edit_version: Number(row.edit_version || 1),
     updated_by: row.updated_by || '',
     updated_by_name: row.updated_by_name || '',
@@ -256,9 +258,58 @@ function isBasicFlow(quoteOrBody) {
   return String(quoteOrBody?.flow_type || '').toLowerCase() === 'basic';
 }
 
+// Quyền thao tác theo PIC: xác định chính xác tài khoản PIC hiện tại của báo giá
+function resolveQuotePicInfo(row) {
+  if (!row) return { username: '', full_name: '' };
+  const explicitUser = String(row.pic_username || '').trim().toLowerCase();
+  if (explicitUser) {
+    try {
+      const u = db.prepare('SELECT username, full_name FROM users WHERE LOWER(username) = ?').get(explicitUser);
+      if (u) return { username: u.username.toLowerCase(), full_name: u.full_name || row.pic_name || u.username };
+    } catch {}
+    return { username: explicitUser, full_name: String(row.pic_name || explicitUser).trim() };
+  }
+  const picNameRaw = String(row.pic_name || '').trim().toLowerCase();
+  if (picNameRaw) {
+    try {
+      const allUsers = db.prepare('SELECT username, full_name FROM users').all();
+      const exact = allUsers.find(u => String(u.full_name || '').trim().toLowerCase() === picNameRaw);
+      if (exact) return { username: exact.username.toLowerCase(), full_name: exact.full_name };
+      const fuzzy = allUsers.find(u => {
+        const fn = String(u.full_name || '').trim().toLowerCase();
+        return fn && (picNameRaw.includes(fn) || fn.includes(picNameRaw));
+      });
+      if (fuzzy) return { username: fuzzy.username.toLowerCase(), full_name: fuzzy.full_name };
+    } catch {}
+  }
+  const fallbackUser = String(row.created_by || '').trim().toLowerCase();
+  return { username: fallbackUser, full_name: String(row.pic_name || fallbackUser || '—').trim() };
+}
+
+function isCurrentUserPic(row, currentUser) {
+  if (!row || !currentUser || !currentUser.username) return false;
+  const pic = resolveQuotePicInfo(row);
+  return Boolean(pic.username && pic.username === String(currentUser.username).trim().toLowerCase());
+}
+
+function buildNotPicBlock(row, actionDesc = 'chỉnh sửa, lưu hoặc gửi duyệt') {
+  const pic = resolveQuotePicInfo(row);
+  const picLabel = pic.full_name
+    ? `${pic.full_name}${pic.username ? ` (@${pic.username})` : ''}`
+    : (pic.username ? `@${pic.username}` : 'PIC hiện tại');
+  return {
+    status: 403,
+    code: 'NOT_QUOTE_PIC',
+    pic_username: pic.username,
+    pic_name: pic.full_name,
+    error: `Quyền thao tác thuộc về PIC hiện tại: ${picLabel}. Người tạo gốc hoặc tài khoản không phải PIC không có quyền ${actionDesc} báo giá này.`
+  };
+}
+
 function canUserAccessQuote(row, currentUser, perms) {
   if (!row || !currentUser) return false;
   if (perms?.canViewAllQuotes) return true;
+  if (isCurrentUserPic(row, currentUser)) return true;
   if (row.created_by === currentUser.username) return true;
   if (row.previous_pic_username && row.previous_pic_username === currentUser.username) return true;
   const fullName = String(currentUser.full_name || '').trim().toLowerCase();
@@ -766,6 +817,10 @@ function getQuoteExportBlock(row) {
 
 function notifyQuoteStakeholders(quoteRow, actorUser, payload) {
   const recipients = new Set();
+  const curPic = resolveQuotePicInfo(quoteRow);
+  if (curPic.username && curPic.username !== actorUser.username) {
+    recipients.add(curPic.username);
+  }
   if (quoteRow.created_by && quoteRow.created_by !== actorUser.username) {
     recipients.add(quoteRow.created_by);
   }
@@ -1177,11 +1232,19 @@ const server = http.createServer(async (req, res) => {
             quote: formatQuoteRow(row, showCost)
           });
         }
+        if (!isCurrentUserPic(row, currentUser)) {
+          const picBlock = buildNotPicBlock(row, 'chỉnh sửa nội dung');
+          return sendJson(res, picBlock.status, {
+            ...picBlock,
+            quote: formatQuoteRow(row, showCost)
+          });
+        }
         return sendJson(res, 200, {
           ok: true,
           id: row.id,
           status: row.status,
           is_deleted: 0,
+          pic_username: resolveQuotePicInfo(row).username,
           edit_version: Number(row.edit_version || 1)
         });
       }
@@ -1252,7 +1315,30 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        const isSelfApprovedOnCreate = requestedStatus === 'approved' && perms.canApproveQuote;
+        // Xác định PIC khởi tạo khi tạo báo giá mới
+        let initialPicUser = currentUser.username;
+        let initialPicName = body.pic_name || currentUser.full_name;
+        let initialPicPhone = body.pic_phone || currentUser.phone || '';
+        if (perms.canApproveQuote || currentUser.role === 'admin') {
+          const reqPicUser = String(body.pic_username || '').trim().toLowerCase();
+          if (reqPicUser) {
+            const matchedU = db.prepare('SELECT username, full_name, phone FROM users WHERE LOWER(username) = ? AND is_active = 1').get(reqPicUser);
+            if (matchedU) {
+              initialPicUser = matchedU.username;
+              initialPicName = matchedU.full_name;
+              initialPicPhone = matchedU.phone || initialPicPhone;
+            }
+          }
+        }
+        const isCreatorAlsoPic = initialPicUser.toLowerCase() === currentUser.username.toLowerCase();
+        if ((requestedStatus === 'approved' || requestedStatus === 'pending_approval') && !isCreatorAlsoPic) {
+          return sendJson(res, 403, {
+            code: 'NOT_QUOTE_PIC',
+            error: `Bạn đã chỉ định PIC là ${initialPicName} (@${initialPicUser}). Chỉ PIC hiện tại mới có quyền gửi duyệt hoặc tự phê duyệt báo giá này.`
+          });
+        }
+
+        const isSelfApprovedOnCreate = requestedStatus === 'approved' && perms.canApproveQuote && isCreatorAlsoPic;
         const rev = Number(body.revision || 1);
         const baseCode = (body.base_code || body.quote_number || `2601-${String(Date.now()).slice(-3)}`).replace(/-\d{2}$/, '');
         const quoteNumber = body.quote_number || `${baseCode}-${String(rev).padStart(2, '0')}`;
@@ -1264,7 +1350,7 @@ const server = http.createServer(async (req, res) => {
             customer_name, customer_address, customer_phone, customer_contact,
             project_name, install_location, lead_time_days, lead_time_note,
             kkvn_address, stamp_type, approver_name, approver_phone,
-            pic_name, pic_phone, signer_name,
+            pic_username, pic_name, pic_phone, signer_name,
             selected_product_line, selected_model_code,
             subtotal_cost, subtotal_base, subtotal_before_tax,
             vat_percent, vat_amount, total_after_tax,
@@ -1278,7 +1364,7 @@ const server = http.createServer(async (req, res) => {
             ?, ?, ?, ?,
             ?, ?, ?, ?,
             ?, ?, ?, ?,
-            ?, ?, ?,
+            ?, ?, ?, ?,
             ?, ?,
             ?, ?, ?,
             ?, ?, ?,
@@ -1312,9 +1398,10 @@ const server = http.createServer(async (req, res) => {
           body.stamp_type || 'longan',
           body.approver_name || 'Mr Nguyễn Bảo Trường',
           body.approver_phone || '0898-687-331',
-          body.pic_name || currentUser.full_name,
-          body.pic_phone || currentUser.phone,
-          body.signer_name || (basicFlow ? currentUser.full_name : 'NGUYỄN BẢO TRƯỜNG'),
+          initialPicUser,
+          initialPicName,
+          initialPicPhone,
+          body.signer_name || (basicFlow ? initialPicName : 'NGUYỄN BẢO TRƯỜNG'),
           body.selected_product_line || '',
           body.selected_model_code || '',
           Number(body.subtotal_cost || 0),
@@ -1372,20 +1459,23 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        // Rule 2 + Mã 25: Người tạo, Admin, hoặc Giám đốc (có quyền duyệt) sửa trực tiếp báo giá chính thức ở trạng thái Cần chỉnh sửa (rejected)
+        // Quyền thao tác STRICT theo PIC: Chỉ PIC hiện tại mới có quyền sửa, lưu, gửi duyệt (người tạo gốc không còn là PIC cũng bị khóa, kể cả Sales hay Giám đốc)
+        const isPic = isCurrentUserPic(existing, currentUser);
+        if (!isPic) {
+          const picBlock = buildNotPicBlock(existing, 'sửa, lưu hoặc gửi duyệt');
+          return sendJson(res, picBlock.status, {
+            ...picBlock,
+            quote: formatQuoteRow(existing, showCost)
+          });
+        }
         const isCreator = existing.created_by === currentUser.username;
-        const isAdmin = currentUser.role === 'admin';
         const isDirectorEmergencyEdit = Boolean(
           !isBasicFlow(existing) &&
           existing.status === 'rejected' &&
           perms.canApproveQuote &&
-          !isCreator
+          isPic &&
+          (Number(existing.director_edit_mode || 0) === 1 || !isCreator)
         );
-        if (!isCreator && !isAdmin && !isDirectorEmergencyEdit) {
-          return sendJson(res, 403, {
-            error: `Chỉ người tạo báo giá (@${existing.created_by}) hoặc Admin mới có quyền chỉnh sửa báo giá này.`
-          });
-        }
 
         const body = await readJsonBody(req);
         const nextStatus = body.status || existing.status;
@@ -1420,17 +1510,18 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        // Mã 20, Mục 24 (4/12) & Mã 25: Kiểm tra quyền chuyển trạng thái khi lưu
+        // Mã 20, Mục 24 (4/12), Mã 25 & Quyền theo PIC: Kiểm tra quyền chuyển trạng thái khi lưu
         if (nextStatus === 'approved') {
           if (!perms.canApproveQuote) {
             return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
           }
-          if (!isCreator && !isDirectorEmergencyEdit) {
-            return sendJson(res, 403, { error: `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Báo giá của @${existing.created_by} đang Đang soạn, vui lòng chờ người lập Gửi duyệt.` });
+          if (!isPic) {
+            const picBlock = buildNotPicBlock(existing, 'tự phê duyệt');
+            return sendJson(res, picBlock.status, { ...picBlock, quote: formatQuoteRow(existing, showCost) });
           }
         }
         if (nextStatus === 'pending_approval' && perms.canApproveQuote) {
-          return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức của mình, không cần gửi yêu cầu phê duyệt.' });
+          return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức khi đang là PIC, không cần gửi yêu cầu phê duyệt.' });
         }
 
         // Mã 18: Optimistic Concurrency Control — kiểm tra version trước khi ghi đè
@@ -1467,7 +1558,7 @@ const server = http.createServer(async (req, res) => {
           stamp_type: body.stamp_type ?? existing.stamp_type,
           approver_name: body.approver_name ?? existing.approver_name,
           approver_phone: body.approver_phone ?? existing.approver_phone,
-          pic_name: body.pic_name ?? existing.pic_name,
+          pic_name: existing.pic_name,
           pic_phone: body.pic_phone ?? existing.pic_phone,
           signer_name: body.signer_name ?? existing.signer_name,
           internal_notes: body.internal_notes ?? existing.internal_notes,
@@ -1577,7 +1668,7 @@ const server = http.createServer(async (req, res) => {
           body.stamp_type ?? existing.stamp_type,
           body.approver_name ?? existing.approver_name,
           body.approver_phone ?? existing.approver_phone,
-          body.pic_name ?? existing.pic_name,
+          existing.pic_name,
           body.pic_phone ?? existing.pic_phone,
           body.signer_name ?? existing.signer_name,
           body.selected_product_line ?? existing.selected_product_line,
@@ -1909,9 +2000,9 @@ const server = http.createServer(async (req, res) => {
             error: 'Nút "Gửi báo giá" chỉ áp dụng cho Báo giá căn bản. Báo giá chính thức phải được Giám đốc duyệt trước khi đánh dấu Đã gửi KH.'
           });
         }
-        const canSend = Boolean(existing.created_by === currentUser.username || currentUser.role === 'admin' || perms.canApproveQuote);
-        if (!canSend) {
-          return sendJson(res, 403, { error: 'Chỉ người lập báo giá hoặc Quản lý/Admin mới có quyền gửi báo giá này.' });
+        if (!isCurrentUserPic(existing, currentUser)) {
+          const picBlock = buildNotPicBlock(existing, 'gửi báo giá căn bản');
+          return sendJson(res, picBlock.status, { ...picBlock, quote: formatQuoteRow(existing, showCost) });
         }
         // Mã 26(3): Báo giá căn bản cũng bắt buộc chọn Địa điểm giao hàng trước khi xuất/gửi
         let basicTermsObj = {};
@@ -2006,7 +2097,7 @@ const server = http.createServer(async (req, res) => {
             customer_name, customer_address, customer_phone, customer_contact,
             project_name, install_location, lead_time_days, lead_time_note,
             kkvn_address, stamp_type, approver_name, approver_phone,
-            pic_name, pic_phone, signer_name,
+            pic_username, pic_name, pic_phone, signer_name,
             selected_product_line, selected_model_code,
             subtotal_cost, subtotal_base, subtotal_before_tax,
             vat_percent, vat_amount, total_after_tax,
@@ -2019,7 +2110,7 @@ const server = http.createServer(async (req, res) => {
             ?, ?, ?, ?,
             ?, ?, ?, ?,
             ?, ?, ?, ?,
-            ?, ?, ?,
+            ?, ?, ?, ?,
             ?, ?,
             ?, ?, ?,
             ?, ?, ?,
@@ -2033,7 +2124,7 @@ const server = http.createServer(async (req, res) => {
           orig.customer_name, orig.customer_address, orig.customer_phone, orig.customer_contact,
           orig.project_name, orig.install_location, orig.lead_time_days, orig.lead_time_note,
           orig.kkvn_address, orig.stamp_type, orig.approver_name, orig.approver_phone,
-          orig.pic_name, orig.pic_phone, orig.signer_name,
+          currentUser.username, currentUser.full_name, currentUser.phone || orig.pic_phone, orig.signer_name,
           orig.selected_product_line, orig.selected_model_code,
           orig.subtotal_cost, orig.subtotal_base, orig.subtotal_before_tax,
           orig.vat_percent, orig.vat_amount, orig.total_after_tax,
@@ -2090,9 +2181,9 @@ const server = http.createServer(async (req, res) => {
             error: `Chỉ báo giá đang ở trạng thái "Chờ duyệt" mới có thể Rút về Đang soạn (hiện tại: ${existing.status}).`
           });
         }
-        const isCreator = existing.created_by === currentUser.username;
-        if (!isCreator) {
-          return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) mới có quyền Rút về Đang soạn. Giám đốc / Admin vui lòng dùng Phê duyệt hoặc Yêu cầu sửa.` });
+        if (!isCurrentUserPic(existing, currentUser)) {
+          const picBlock = buildNotPicBlock(existing, 'rút báo giá về Đang soạn');
+          return sendJson(res, picBlock.status, { ...picBlock, quote: formatQuoteRow(existing, showCost) });
         }
 
         const body = await readJsonBody(req).catch(() => ({}));
@@ -2195,16 +2286,19 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        const transferPic = body.transfer_pic !== false;
-        const prevPicUser = existing.previous_pic_username || existing.created_by || '';
-        const prevPicName = existing.previous_pic_name || existing.pic_name || '';
-        const nextPicName = transferPic ? currentUser.full_name : existing.pic_name;
-        const nextPicPhone = transferPic ? (currentUser.phone || existing.pic_phone || '') : existing.pic_phone;
+        // Quyền theo PIC: Khi Giám đốc sửa trực tiếp báo giá Cần chỉnh sửa, PIC BẮT BUỘC chuyển sang Giám đốc để Sales cũ tự động bị khóa!
+        const oldPic = resolveQuotePicInfo(existing);
+        const prevPicUser = oldPic.username || existing.created_by || '';
+        const prevPicName = oldPic.full_name || existing.pic_name || '';
+        const nextPicUser = currentUser.username;
+        const nextPicName = currentUser.full_name;
+        const nextPicPhone = currentUser.phone || existing.pic_phone || '';
         const startedAt = nowVN();
 
         db.prepare(`
           UPDATE quotations
-          SET pic_name = ?,
+          SET pic_username = ?,
+              pic_name = ?,
               pic_phone = ?,
               director_edit_mode = 1,
               director_edited_by = ?,
@@ -2218,6 +2312,7 @@ const server = http.createServer(async (req, res) => {
               updated_at = datetime('now', '+7 hours')
           WHERE id = ?
         `).run(
+          nextPicUser,
           nextPicName,
           nextPicPhone,
           currentUser.username,
@@ -2232,18 +2327,18 @@ const server = http.createServer(async (req, res) => {
 
         const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
         const takeoverChanges = [];
-        if (transferPic && String(prevPicName || '').trim() !== String(nextPicName || '').trim()) {
+        if (String(prevPicUser || '').toLowerCase() !== String(nextPicUser || '').toLowerCase() || String(prevPicName || '').trim() !== String(nextPicName || '').trim()) {
           takeoverChanges.push({
-            group: 'Thông tin chung',
+            group: 'Chuyển giao phụ trách (PIC)',
             field: 'Người phụ trách (PIC)',
             type: 'changed',
-            before: prevPicName || '(trống)',
-            after: nextPicName || '(trống)'
+            before: `${prevPicName || '—'}${prevPicUser ? ` (@${prevPicUser})` : ''}`,
+            after: `${nextPicName} (@${nextPicUser})`
           });
         }
-        if (transferPic && String(existing.pic_phone || '').trim() !== String(nextPicPhone || '').trim()) {
+        if (String(existing.pic_phone || '').trim() !== String(nextPicPhone || '').trim()) {
           takeoverChanges.push({
-            group: 'Thông tin chung',
+            group: 'Chuyển giao phụ trách (PIC)',
             field: 'SĐT Người phụ trách (PIC)',
             type: 'changed',
             before: existing.pic_phone || '(trống)',
@@ -2254,21 +2349,186 @@ const server = http.createServer(async (req, res) => {
           currentUser.username,
           currentUser.full_name,
           'DIRECTOR_TAKEOVER_EDIT',
-          `[Giám đốc chỉnh sửa và duyệt] ${currentUser.full_name} bắt đầu sửa trực tiếp báo giá ${updated.quote_number} (${transferPic ? 'chuyển PIC sang Giám đốc' : 'giữ nguyên PIC cũ'}) lúc ${startedAt}`,
+          `[Giám đốc chỉnh sửa và duyệt] Chuyển PIC & bắt đầu sửa trực tiếp báo giá ${updated.quote_number} — Người chuyển: ${currentUser.full_name} (@${currentUser.username}) · Người nhận: ${nextPicName} (@${nextPicUser}) · PIC cũ: ${prevPicName || '—'} (@${prevPicUser || '—'}) · Thời điểm: ${startedAt}`,
           { changes: takeoverChanges }
         );
 
-        // Mã 25(5): Thông báo ngay cho Sales phụ trách trước đó khi Giám đốc bắt đầu sửa
+        // Mã 25(5): Thông báo ngay cho Sales phụ trách trước đó khi Giám đốc nhận PIC & bắt đầu sửa (Sales cũ tự động bị khóa)
         notifyQuoteStakeholders(existing, currentUser, {
           actor_username: currentUser.username,
           actor_name: currentUser.full_name,
           type: 'director_editing',
-          title: `Giám đốc bắt đầu chỉnh sửa báo giá ${updated.quote_number}`,
-          message: `${currentUser.full_name} đã bắt đầu sửa trực tiếp báo giá ${updated.quote_number} (KH: ${updated.customer_name})${transferPic ? ` và chuyển người phụ trách từ "${prevPicName || '—'}" sang "${nextPicName}"` : ''}.`,
+          title: `Giám đốc đã nhận PIC và bắt đầu sửa báo giá ${updated.quote_number}`,
+          message: `${currentUser.full_name} đã chuyển PIC báo giá ${updated.quote_number} (KH: ${updated.customer_name}) từ "${prevPicName || '—'}" sang "${nextPicName}" lúc ${startedAt}. Quyền chỉnh sửa / gửi duyệt của Sales cũ đã tự động khóa.`,
           quote_id: updated.id,
           quote_number: updated.quote_number,
           target_tab: 'flow2'
         });
+
+        return sendJson(res, 200, { success: true, quote: formatQuoteRow(updated, showCost) });
+      }
+
+      // CHUYỂN NGƯỜI PHỤ TRÁCH (PIC) SANG SALES KHÁC HOẶC GIÁM ĐỐC — GHI NGƯỜI CHUYỂN, NGƯỜI NHẬN, THỜI ĐIỂM
+      const transferPicMatch = pathname.match(/^\/api\/quotations\/(\d+)\/transfer-pic$/);
+      if (transferPicMatch && method === 'POST') {
+        const id = Number(transferPicMatch[1]);
+        const existing = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        if (!existing) return sendJson(res, 404, { error: 'Không tìm thấy báo giá.' });
+
+        if (!perms.canApproveQuote && currentUser.role !== 'admin') {
+          return sendJson(res, 403, { error: 'Chỉ Giám đốc / Quản lý / Admin mới có quyền chuyển người phụ trách (PIC) báo giá.' });
+        }
+
+        const writeBlock = getQuoteWriteBlock(existing);
+        if (writeBlock) {
+          return sendJson(res, writeBlock.status, {
+            ...writeBlock,
+            quote: formatQuoteRow(existing, showCost)
+          });
+        }
+
+        const body = await readJsonBody(req).catch(() => ({}));
+        const serverVersion = Number(existing.edit_version || 1);
+        if (body.edit_version !== undefined && body.edit_version !== null && Number(body.edit_version) !== serverVersion) {
+          const lastEditor = existing.updated_by_name || existing.updated_by || existing.pic_name || 'người dùng khác';
+          return sendJson(res, 409, {
+            code: 'VERSION_CONFLICT',
+            error: `Báo giá đã được cập nhật bởi ${lastEditor}, vui lòng tải lại`,
+            updated_by: existing.updated_by || '',
+            updated_by_name: lastEditor,
+            updated_at: existing.updated_at || '',
+            current_version: serverVersion
+          });
+        }
+
+        const targetUsername = String(body.target_username || '').trim().toLowerCase();
+        if (!targetUsername) {
+          return sendJson(res, 400, { error: 'Vui lòng chọn người nhận quyền phụ trách (PIC mới).' });
+        }
+        const targetUser = db.prepare('SELECT * FROM users WHERE LOWER(username) = ? AND is_active = 1').get(targetUsername);
+        if (!targetUser) {
+          return sendJson(res, 404, { error: 'Không tìm thấy tài khoản người nhận PIC (hoặc tài khoản đã bị khóa).' });
+        }
+
+        const oldPic = resolveQuotePicInfo(existing);
+        if (oldPic.username === targetUser.username.toLowerCase()) {
+          return sendJson(res, 400, { error: `${targetUser.full_name} hiện đang là PIC của báo giá này.` });
+        }
+
+        const targetPerms = parseUserPermissions(targetUser);
+        const transferredAt = nowVN();
+        const reason = String(body.reason || '').trim();
+        const nextPicPhone = targetUser.phone || '';
+        const isTargetDirectorRejected = Boolean(
+          !isBasicFlow(existing) &&
+          existing.status === 'rejected' &&
+          targetPerms.canApproveQuote &&
+          targetUser.username.toLowerCase() !== String(existing.created_by || '').toLowerCase()
+        );
+        const nextDirEditMode = isTargetDirectorRejected ? 1 : 0;
+
+        db.prepare(`
+          UPDATE quotations
+          SET pic_username = ?,
+              pic_name = ?,
+              pic_phone = ?,
+              previous_pic_username = ?,
+              previous_pic_name = ?,
+              director_edit_mode = ?,
+              director_edited_by = ?,
+              director_edited_by_name = ?,
+              director_edited_at = ?,
+              edit_version = COALESCE(edit_version, 1) + 1,
+              updated_by = ?,
+              updated_by_name = ?,
+              updated_at = datetime('now', '+7 hours')
+          WHERE id = ?
+        `).run(
+          targetUser.username,
+          targetUser.full_name,
+          nextPicPhone,
+          oldPic.username || existing.created_by || '',
+          oldPic.full_name || existing.pic_name || '',
+          nextDirEditMode,
+          isTargetDirectorRejected ? targetUser.username : '',
+          isTargetDirectorRejected ? targetUser.full_name : '',
+          isTargetDirectorRejected ? transferredAt : '',
+          currentUser.username,
+          currentUser.full_name,
+          id
+        );
+
+        const updated = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+        const transferChanges = [
+          {
+            group: 'Chuyển giao phụ trách (PIC)',
+            field: 'Người phụ trách (PIC)',
+            type: 'changed',
+            before: `${oldPic.full_name || '—'}${oldPic.username ? ` (@${oldPic.username})` : ''}`,
+            after: `${targetUser.full_name} (@${targetUser.username})`
+          }
+        ];
+        if (String(existing.pic_phone || '').trim() !== String(nextPicPhone).trim()) {
+          transferChanges.push({
+            group: 'Chuyển giao phụ trách (PIC)',
+            field: 'SĐT Người phụ trách (PIC)',
+            type: 'changed',
+            before: existing.pic_phone || '(trống)',
+            after: nextPicPhone || '(trống)'
+          });
+        }
+
+        logAudit(
+          currentUser.username,
+          currentUser.full_name,
+          'TRANSFER_PIC',
+          `Chuyển PIC báo giá ${updated.quote_number} — Người chuyển: ${currentUser.full_name} (@${currentUser.username}) · Người nhận: ${targetUser.full_name} (@${targetUser.username}) · PIC cũ: ${oldPic.full_name || '—'} (@${oldPic.username || '—'}) · Thời điểm: ${transferredAt}`,
+          { reason, changes: transferChanges }
+        );
+
+        // Thông báo cho PIC cũ (đã bị khóa quyền sửa)
+        if (oldPic.username && oldPic.username !== currentUser.username.toLowerCase()) {
+          createNotification({
+            recipient_username: oldPic.username,
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'pic_transferred_out',
+            title: `Báo giá ${updated.quote_number} đã chuyển PIC sang ${targetUser.full_name}`,
+            message: `${currentUser.full_name} đã chuyển quyền phụ trách (PIC) báo giá ${updated.quote_number} (KH: ${updated.customer_name}) sang ${targetUser.full_name} lúc ${transferredAt}${reason ? ` (Lý do: ${reason})` : ''}. Quyền sửa / lưu / gửi duyệt của bạn đã tự động khóa.`,
+            quote_id: updated.id,
+            quote_number: updated.quote_number,
+            target_tab: 'flow2'
+          });
+        }
+        // Thông báo cho PIC mới (được mở quyền sửa & gửi duyệt)
+        if (targetUser.username.toLowerCase() !== currentUser.username.toLowerCase()) {
+          createNotification({
+            recipient_username: targetUser.username,
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'pic_transferred_in',
+            title: `Bạn được chuyển giao PIC báo giá ${updated.quote_number}`,
+            message: `${currentUser.full_name} đã chuyển quyền phụ trách (PIC) báo giá ${updated.quote_number} (KH: ${updated.customer_name}) từ ${oldPic.full_name || '—'} sang bạn lúc ${transferredAt}${reason ? ` (Lý do: ${reason})` : ''}. Bạn có thể chỉnh sửa và gửi duyệt bình thường.`,
+            quote_id: updated.id,
+            quote_number: updated.quote_number,
+            target_tab: 'flow2'
+          });
+        }
+        // Thông báo người tạo gốc nếu khác actor, oldPic và targetUser
+        const origCreator = String(existing.created_by || '').toLowerCase();
+        if (origCreator && origCreator !== currentUser.username.toLowerCase() && origCreator !== oldPic.username && origCreator !== targetUser.username.toLowerCase()) {
+          createNotification({
+            recipient_username: origCreator,
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'pic_transferred_out',
+            title: `Báo giá ${updated.quote_number} đã đổi PIC sang ${targetUser.full_name}`,
+            message: `${currentUser.full_name} đã chuyển PIC báo giá ${updated.quote_number} từ ${oldPic.full_name || '—'} sang ${targetUser.full_name} lúc ${transferredAt}.`,
+            quote_id: updated.id,
+            quote_number: updated.quote_number,
+            target_tab: 'flow2'
+          });
+        }
 
         return sendJson(res, 200, { success: true, quote: formatQuoteRow(updated, showCost) });
       }
@@ -2320,12 +2580,14 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 403, { error: 'Tài khoản của bạn không có quyền phê duyệt báo giá.' });
         }
 
+        const isPicStatus = isCurrentUserPic(existing, currentUser);
+
         if (nextStatus === 'approved') {
-          const isCreator = existing.created_by === currentUser.username;
-          const isDirectorRejectedApprove = !isBasicFlow(existing) && existing.status === 'rejected' && perms.canApproveQuote;
-          if (existing.status !== 'pending_approval' && !isCreator && !isDirectorRejectedApprove) {
-            return sendJson(res, 403, {
-              error: `Chỉ được Tự phê duyệt báo giá do chính bạn tạo. Báo giá của @${existing.created_by} đang ở trạng thái Đang soạn và chưa gửi duyệt.`
+          if (existing.status !== 'pending_approval' && !isPicStatus) {
+            const picBlock = buildNotPicBlock(existing, 'tự phê duyệt khi chưa gửi duyệt');
+            return sendJson(res, picBlock.status, {
+              ...picBlock,
+              quote: formatQuoteRow(existing, showCost)
             });
           }
         }
@@ -2336,18 +2598,18 @@ const server = http.createServer(async (req, res) => {
 
         if (nextStatus === 'pending_approval') {
           if (perms.canApproveQuote) {
-            return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức, không cần gửi yêu cầu phê duyệt.' });
+            return sendJson(res, 400, { error: 'Vai trò Quản lý / Giám đốc có quyền tự phê duyệt trực tiếp báo giá chính thức khi là PIC, không cần gửi yêu cầu phê duyệt.' });
           }
-          const isCreator = existing.created_by === currentUser.username;
-          if (!isCreator) {
-            return sendJson(res, 403, { error: `Chỉ người tạo báo giá (@${existing.created_by}) mới có quyền gửi duyệt báo giá này.` });
+          if (!isPicStatus) {
+            const picBlock = buildNotPicBlock(existing, 'gửi duyệt');
+            return sendJson(res, picBlock.status, { ...picBlock, quote: formatQuoteRow(existing, showCost) });
           }
         }
 
         if (nextStatus === 'draft' && existing.status === 'pending_approval') {
-          const isCreator = existing.created_by === currentUser.username;
-          if (!isCreator) {
-            return sendJson(res, 403, { error: `Chỉ người lập báo giá (@${existing.created_by}) mới có quyền Rút về Đang soạn. Giám đốc / Admin vui lòng dùng Phê duyệt hoặc Yêu cầu sửa.` });
+          if (!isPicStatus) {
+            const picBlock = buildNotPicBlock(existing, 'rút về Đang soạn');
+            return sendJson(res, picBlock.status, { ...picBlock, quote: formatQuoteRow(existing, showCost) });
           }
         }
 
@@ -2368,19 +2630,18 @@ const server = http.createServer(async (req, res) => {
           if (existing.status !== 'approved') {
             return sendJson(res, 400, { error: 'Chỉ báo giá chính thức Đã duyệt mới có thể đánh dấu Đã gửi KH.' });
           }
-          const isCreator = existing.created_by === currentUser.username;
           const isAdmin = currentUser.role === 'admin';
-          if (!isCreator && !isAdmin && !perms.canApproveQuote) {
-            return sendJson(res, 403, { error: 'Chỉ người tạo báo giá hoặc Quản lý/Admin mới có quyền đánh dấu Đã gửi KH.' });
+          if (!isPicStatus && !isAdmin && !perms.canApproveQuote) {
+            return sendJson(res, 403, { error: 'Chỉ PIC hiện tại hoặc Quản lý/Admin mới có quyền đánh dấu Đã gửi KH.' });
           }
         }
 
         const isApproving = nextStatus === 'approved';
         const isDirectorEditedApprove = isApproving && !isBasicFlow(existing) && (
           Number(existing.director_edit_mode || 0) === 1 ||
-          (existing.status === 'rejected' && existing.created_by !== currentUser.username)
+          (existing.status === 'rejected' && isPicStatus && existing.created_by !== currentUser.username)
         );
-        const isSelfApprove = isApproving && !isDirectorEditedApprove && existing.created_by === currentUser.username;
+        const isSelfApprove = isApproving && !isDirectorEditedApprove && isPicStatus && existing.status !== 'pending_approval';
         const keepApprovedInfo = nextStatus === 'sent';
         const approvedBy = isApproving ? currentUser.full_name : (keepApprovedInfo ? existing.approved_by : null);
         const approvedAt = isApproving ? nowVN() : (keepApprovedInfo ? existing.approved_at : null);
@@ -2466,19 +2727,16 @@ const server = http.createServer(async (req, res) => {
             target_tab: 'print'
           });
         } else if (nextStatus === 'rejected') {
-          if (updated.created_by && updated.created_by !== currentUser.username) {
-            createNotification({
-              recipient_username: updated.created_by,
-              actor_username: currentUser.username,
-              actor_name: currentUser.full_name,
-              type: 'rejected',
-              title: `Báo giá ${updated.quote_number} cần chỉnh sửa`,
-              message: `${currentUser.full_name} yêu cầu chỉnh sửa lại báo giá KH ${updated.customer_name}.`,
-              quote_id: updated.id,
-              quote_number: updated.quote_number,
-              target_tab: 'flow2'
-            });
-          }
+          notifyQuoteStakeholders(updated, currentUser, {
+            actor_username: currentUser.username,
+            actor_name: currentUser.full_name,
+            type: 'rejected',
+            title: `Báo giá ${updated.quote_number} cần chỉnh sửa`,
+            message: `${currentUser.full_name} yêu cầu chỉnh sửa lại báo giá KH ${updated.customer_name}.`,
+            quote_id: updated.id,
+            quote_number: updated.quote_number,
+            target_tab: 'flow2'
+          });
         } else if (nextStatus === 'draft' && existing.status === 'pending_approval') {
           notifyApprovers(currentUser.username, {
             actor_username: currentUser.username,
