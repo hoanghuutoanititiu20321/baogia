@@ -9310,7 +9310,7 @@ const App = (() => {
             </div>
             <div class="calm-kpi-cell">
               <div class="k-lbl">③ THỜI GIAN GIAO</div>
-              <div class="k-val">${delDays} ngày (từ cọc)</div>
+              <div class="k-val">${delDays} ngày (từ khi nhận cọc)</div>
               <div class="calm-jp-sub">納期: ${delDays} 日間</div>
             </div>
             <div class="calm-kpi-cell">
@@ -9464,12 +9464,12 @@ const App = (() => {
                 <div class="calm-kv-row">
                   <span class="calm-note-num">③</span>
                   <strong>Thời gian giao</strong>
-                  <span><strong>${delDays} ngày</strong> (từ cọc) <span class="calm-jp-sub">/ ${delDays} 日間</span></span>
+                  <span><strong>${delDays} ngày</strong> (từ khi nhận cọc) <span class="calm-jp-sub">/ ${delDays} 日間</span></span>
                 </div>
                 <div class="calm-kv-row">
                   <span class="calm-note-num">④</span>
                   <strong>Bảo hành</strong>
-                  <span><strong>${warMonths} tháng</strong> (từ giao hàng) <span class="calm-jp-sub">/ ${warMonths} か月</span></span>
+                  <span><strong>${warMonths} tháng</strong> (từ khi giao hàng) <span class="calm-jp-sub">/ ${warMonths} か月</span></span>
                 </div>
                 ${
                   t.note_5_vi
